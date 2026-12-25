@@ -17,43 +17,53 @@ $pdo = db();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
 
-    $audience  = $_POST['audience']  ?? 'all';
-    $patientId = (int) ($_POST['patient_id'] ?? 0);
-    $message   = trim($_POST['message'] ?? '');
-
+    $audience = $_POST['audience'] ?? '';
+    $patientId = filter_var($_POST['patient_id'] ?? null, FILTER_VALIDATE_INT,
+        ['options' => ['min_range' => 1]]);
+    $message = is_string($_POST['message'] ?? null) ? trim($_POST['message']) : '';
+    $error = '';
     if ($message === '' || mb_strlen($message) > 1000) {
-        flash('danger', 'Message must be between 1 and 1000 characters.');
-        redirect(base_url('admin/notifications.php'));
-    }
-
-    $stmt = $pdo->prepare('INSERT INTO notifications (user_id, message) VALUES (?, ?)');
-    $count = 0;
-
-    if ($audience === 'one' && $patientId > 0) {
-        $u = $pdo->prepare(
-            'SELECT u.user_id FROM users u
-               JOIN patients p ON p.user_id = u.user_id
-              WHERE p.patient_id = ? AND u.status="active"'
-        );
-        $u->execute([$patientId]);
-        if ($uid = $u->fetchColumn()) {
-            $stmt->execute([$uid, $message]);
-            $count = 1;
+        $error = 'Message must be between 1 and 1000 characters.';
+    } elseif ($audience === 'one') {
+        if (!$patientId) $error = 'Choose one active patient. Nothing was sent.';
+    } elseif ($audience === 'all') {
+        if (($_POST['confirm_all'] ?? '') !== 'yes' || !empty($_POST['patient_id'])) {
+            $error = 'Clear the patient selection and confirm the broadcast.';
         }
     } else {
-        // Broadcast to all active patients.
-        $rs = $pdo->query(
-            "SELECT u.user_id FROM users u
-              WHERE u.role='patient' AND u.status='active'"
-        );
-        foreach ($rs as $row) {
-            $stmt->execute([$row['user_id'], $message]);
-            $count++;
-        }
+        $error = 'Choose who should receive the message.';
     }
 
-    flash('success', 'Notification sent to ' . $count . ' recipient' . ($count===1?'':'s') . '.');
-    redirect(base_url('admin/notifications.php'));
+    if (!$error) {
+        try {
+            $pdo->beginTransaction();
+            $sql = "INSERT INTO notifications (user_id, message)
+                    SELECT u.user_id, ? FROM users u JOIN patients p ON p.user_id=u.user_id
+                    WHERE u.role='patient' AND u.status='active'";
+            $params = [$message];
+            if ($audience === 'one') {
+                $sql .= ' AND p.patient_id=?';
+                $params[] = $patientId;
+            }
+            $send = $pdo->prepare($sql);
+            $send->execute($params);
+            $count = $send->rowCount();
+            if (!$count || ($audience === 'one' && $count !== 1)) {
+                $pdo->rollBack();
+                $error = 'No eligible recipient. Nothing was sent.';
+            } else {
+                audit_log('notification_send', 'patient', $audience === 'one' ? $patientId : null,
+                    ['audience' => $audience, 'count' => $count]);
+                $pdo->commit();
+                flash('success', "Notification sent to $count recipient(s).");
+                redirect(base_url('admin/notifications.php'));
+            }
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            $error = 'Message could not be sent. Please try again.';
+        }
+    }
+    flash('danger', $error);
 }
 
 /* ---- Data --------------------------------------------------------- */
@@ -86,12 +96,12 @@ include __DIR__ . '/../includes/sidebar_admin.php';
 <div class="grid-2">
     <div class="card">
         <div class="card__header"><h3 class="card__title">Send a message</h3></div>
-        <form method="post" novalidate>
+        <form method="post" id="message-form">
             <div class="form-group">
                 <label>Audience</label>
                 <div class="btn-row">
                     <label class="label-inline">
-                        <input type="radio" name="audience" value="all" checked> All active patients
+                        <input type="radio" name="audience" value="all" required> All active patients
                     </label>
                     <label class="label-inline">
                         <input type="radio" name="audience" value="one"> Single patient
@@ -102,9 +112,9 @@ include __DIR__ . '/../includes/sidebar_admin.php';
             <div class="form-group">
                 <label for="patient_id">Patient (only used if "Single patient")</label>
                 <select id="patient_id" name="patient_id" class="input">
-                    <option value="0">—</option>
+                    <option value="">Choose a patient</option>
                     <?php foreach ($patients as $p): ?>
-                        <option value="<?= (int)$p['patient_id'] ?>"><?= e($p['name']) ?></option>
+                        <option value="<?= (int)$p['patient_id'] ?>"><?= e($p['name']) ?> (#<?= (int)$p['patient_id'] ?>)</option>
                     <?php endforeach; ?>
                 </select>
             </div>
@@ -112,13 +122,34 @@ include __DIR__ . '/../includes/sidebar_admin.php';
             <div class="form-group">
                 <label for="message">Message *</label>
                 <textarea id="message" name="message" class="input" required maxlength="1000"
-                          placeholder="Type your announcement..."></textarea>
+                          placeholder="Type your announcement..."><?= e($message ?? '') ?></textarea>
                 <div class="field-help">Up to 1000 characters.</div>
             </div>
 
+            <label class="label-inline" id="broadcast-check">
+                <input type="checkbox" name="confirm_all" value="yes">
+                I confirm this message is for all <?= count($patients) ?> active patients.
+            </label>
             <?= csrf_field() ?>
             <button type="submit" class="btn btn--accent">Send</button>
         </form>
+        <script>
+        (() => {
+            const form = document.getElementById('message-form');
+            const {audience, patient_id: patient, confirm_all: confirmAll} = form.elements;
+            function update() {
+                const all = audience.value === 'all';
+                patient.disabled = all;
+                patient.required = !all;
+                confirmAll.disabled = !all;
+                confirmAll.required = all;
+                document.getElementById('broadcast-check').hidden = !all;
+                if (!all) confirmAll.checked = false;
+            }
+            form.addEventListener('change', update);
+            update();
+        })();
+        </script>
     </div>
 
     <div class="card">
