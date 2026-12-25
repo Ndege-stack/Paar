@@ -289,6 +289,20 @@ A patient may record a dose from its scheduled time through the end of the clini
 
 ---
 
+## Regression checks
+
+For dose tests, select a separate database whose name ends in `_test`, import
+the current schema, and run `php tests/doses.php` with CREATE TEMPORARY TABLES
+permission. The test writes to connection-local copies and sends no messages.
+
+On staging, use synthetic accounts and a test SMTP inbox. Verify that a blank
+single recipient sends nothing, a chosen patient receives exactly one message,
+and broadcast requires confirmation. Replay the same submission to check deduplication.
+Compare visits 23 and 40 hours away. Only the first should trigger an email.
+Disconnect SMTP, repeat cron before the retry time, then restore it and verify one
+inbox notification. Test invalid appointment and treatment dates, slow page
+navigation with reduced motion, and session renewal before timeout.
+
 ## Troubleshooting
 
 **"Database connection failed"** — verify `DB_*` values in `config.local.php` and confirm MySQL is running: `mysql -u <DB_USER> -p paar_db`

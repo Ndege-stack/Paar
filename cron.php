@@ -313,4 +313,3 @@ if (PHP_SAPI !== 'cli') {
     echo "cron run finished. Queued: $queued · Medication reminders: $medCount · " .
          "Appointment reminders: $apptCount · Missed marked: $missedCount\n";
 }
-
