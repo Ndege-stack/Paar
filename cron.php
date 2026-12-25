@@ -3,7 +3,7 @@
  * =====================================================================
  * PAAR — cron.php  (Reminder Engine)
  * ---------------------------------------------------------------------
- * Runs every hour (configure as a cron job). Performs four jobs:
+ * Runs every five minutes (configure as a cron job). Performs four jobs:
  *
  *   1. Queue missing reminders for today and tomorrow for every active
  *      medication, so newly-prescribed meds and meds that span multiple
@@ -26,7 +26,7 @@
  *
  * HOW TO RUN
  *   CLI:  php /path/to/paar/cron.php
- *   Cron: 0 * * * * /usr/bin/php /path/to/paar/cron.php >/dev/null 2>&1
+ *   Cron: every five minutes, using /usr/bin/php /path/to/paar/cron.php >/dev/null 2>&1
  *   Web execution is disabled unless a secret token is configured.
  * =====================================================================
  */

@@ -98,6 +98,7 @@ include __DIR__ . '/../includes/sidebar_patient.php';
 <div class="card">
     <div class="card__header"><h3 class="card__title">Last 14 days</h3></div>
     <canvas id="historyChart" height="100"></canvas>
+    <?php chart_summary($labels, ['Taken'=>$taken,'Missed'=>$missed]); ?>
 </div>
 
 <div class="card">

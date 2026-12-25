@@ -54,6 +54,7 @@ foreach ($adStmt->fetchAll() as $adRow) {
 $schedule = [];
 foreach ($activeMeds as $m) {
     foreach (slots_for_medication($m['frequency'], $m['start_date'], $m['end_date'], $today) as $slot) {
+        if ($today . ' ' . $slot['time'] . ':00' < $m['created_at']) continue;
         $key = $m['medication_id'] . ':' . $slot['idx'];
         $row = $adBySlot[$key] ?? null;
         $schedule[] = [
@@ -194,6 +195,7 @@ include __DIR__ . '/../includes/sidebar_patient.php';
                                 <form method="post" action="<?= e(base_url('patient/confirm_medication.php')) ?>">
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="medication_id" value="<?= (int)$s['medication_id'] ?>">
+                                    <input type="hidden" name="dose_date" value="<?= e($today) ?>">
                                     <input type="hidden" name="slot_idx" value="<?= (int)$s['slot_idx'] ?>">
                                     <button class="btn btn--outline btn--sm">Confirm late</button>
                                 </form>
@@ -201,6 +203,7 @@ include __DIR__ . '/../includes/sidebar_patient.php';
                                 <form method="post" action="<?= e(base_url('patient/confirm_medication.php')) ?>">
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="medication_id" value="<?= (int) $s['medication_id'] ?>">
+                                    <input type="hidden" name="dose_date" value="<?= e($today) ?>">
                                     <input type="hidden" name="slot_idx"      value="<?= (int) $s['slot_idx'] ?>">
                                     <button class="btn btn--success btn--sm" type="submit">Confirm taken</button>
                                 </form>

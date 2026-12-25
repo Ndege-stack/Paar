@@ -25,11 +25,13 @@ verify_csrf();
 
 $pdo       = db();
 $patientId = current_patient_id();
-$medId     = (int) ($_POST['medication_id'] ?? 0);
-$slotIdx   = (int) ($_POST['slot_idx'] ?? -1);
+$medId = filter_var($_POST['medication_id'] ?? '', FILTER_VALIDATE_INT);
+$slotIdx = filter_var($_POST['slot_idx'] ?? '', FILTER_VALIDATE_INT);
+$now = new DateTimeImmutable();
 
-if (!$patientId || $medId <= 0 || $slotIdx < 0) {
-    flash('danger', 'Invalid request.');
+if (!$patientId || !$medId || $medId < 1 || $slotIdx === false || $slotIdx < 0
+    || ($_POST['dose_date'] ?? '') !== $now->format('Y-m-d')) {
+    flash('danger', 'Invalid or expired dose. Check today’s schedule.');
     redirect(base_url('patient/dashboard.php'));
 }
 
@@ -45,7 +47,7 @@ if (!$med) {
     redirect(base_url('patient/dashboard.php'));
 }
 
-$today = date('Y-m-d');
+$today = $now->format('Y-m-d');
 
 /* ---- Validate slot_idx against today's slots --------------------- */
 $slots = slots_for_medication($med['frequency'], $med['start_date'], $med['end_date'], $today);
@@ -53,14 +55,14 @@ $slot  = null;
 foreach ($slots as $s) {
     if ($s['idx'] === $slotIdx) { $slot = $s; break; }
 }
-if (!$slot) {
+if (!$slot || $today . ' ' . $slot['time'] . ':00' < $med['created_at']) {
     flash('danger', 'That dose is not scheduled for today.');
     redirect(base_url('patient/dashboard.php'));
 }
 
 require_once __DIR__ . '/../includes/doses.php';
 try {
-    $changed = confirm_dose($pdo, $med, $slot, new DateTimeImmutable());
+    $changed = confirm_dose($pdo, $med, $slot, $now);
     flash($changed ? 'success' : 'info', $changed ? 'Dose confirmed.' : 'This dose was already confirmed.');
 } catch (DomainException $e) {
     flash('info', $e->getMessage());

@@ -36,8 +36,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'assign') {
+        consume_submission('medications');
         $errors = [];
-        $patientId = (int) ($_POST['patient_id'] ?? 0);
+        $patientId = filter_var($_POST['patient_id'] ?? '', FILTER_VALIDATE_INT) ?: 0;
         $name      = trim($_POST['medication_name'] ?? '');
         $dosage    = trim($_POST['dosage'] ?? '');
         $freq      = $_POST['frequency'] ?? '';
@@ -45,14 +46,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $end       = $_POST['end_date'] ?? '';
         $notes     = trim($_POST['notes'] ?? '');
 
-        if ($patientId <= 0)               $errors['patient_id'] = 'Pick a patient.';
-        if ($name === '')                  $errors['medication_name'] = 'Required.';
-        if ($dosage === '')                $errors['dosage'] = 'Required.';
+        if (!active_patient($pdo, $patientId))               $errors['patient_id'] = 'Pick a patient.';
+        if ($name === '')                  $errors['medication_name'] = 'Enter a medication name.';
+        if ($dosage === '')                $errors['dosage'] = 'Enter the dosage.';
         if (!in_array($freq, ['once_daily','twice_daily','three_times_daily','weekly'], true))
             $errors['frequency'] = 'Invalid frequency.';
-        if (!DateTime::createFromFormat('Y-m-d', $start)) $errors['start_date'] = 'Invalid date.';
-        if (!DateTime::createFromFormat('Y-m-d', $end))   $errors['end_date']   = 'Invalid date.';
-        if (!isset($errors['start_date'], $errors['end_date']) && $start > $end)
+        if (mb_strlen($name)>150) $errors['medication_name']='Medication name exceeds 150 characters.';
+        if (mb_strlen($dosage)>100) $errors['dosage']='Dosage exceeds 100 characters.';
+        if (strlen($notes)>65535) $errors['notes']='Notes are too long.';
+        if (!valid_date($start)) $errors['start_date'] = 'Invalid date.';
+        if (!valid_date($end))   $errors['end_date']   = 'Invalid date.';
+        if (!isset($errors['start_date']) && !isset($errors['end_date']) && $start > $end)
             $errors['end_date'] = 'End date must be on/after start.';
 
         if (!$errors) {
@@ -135,7 +139,7 @@ $patients = $pdo->query("
      ORDER BY u.name
 ")->fetchAll();
 
-$preselect = (int) ($_GET['patient_id'] ?? 0);
+$preselect = $patientId ?? (int) ($_GET['patient_id'] ?? 0);
 
 /* ---- All medications ---------------------------------------------- */
 $rows = $pdo->query("
@@ -164,7 +168,7 @@ include __DIR__ . '/../includes/sidebar_admin.php';
     <div class="table-wrap">
         <div class="table-toolbar">
             <input type="search" class="input search js-table-search"
-                   data-target="#medsTable" placeholder="Search medications...">
+                   aria-label="Search medications" data-target="#medsTable" placeholder="Search medications...">
             <span class="text-muted"><?= count($rows) ?> total</span>
         </div>
         <table class="table" id="medsTable">
@@ -224,12 +228,12 @@ include __DIR__ . '/../includes/sidebar_admin.php';
             <div class="form-row">
                 <div class="form-group">
                     <label for="medication_name">Medication name *</label>
-                    <input id="medication_name" name="medication_name" type="text" class="input" required
+                    <input id="medication_name" maxlength="150" value="<?= e($name ?? '') ?>" name="medication_name" type="text" class="input" required
                            placeholder="e.g. Amoxicillin">
                 </div>
                 <div class="form-group">
                     <label for="dosage">Dosage *</label>
-                    <input id="dosage" name="dosage" type="text" class="input" required
+                    <input id="dosage" maxlength="100" value="<?= e($dosage ?? '') ?>" name="dosage" type="text" class="input" required
                            placeholder="e.g. 500 mg, 1 tablet">
                 </div>
             </div>
@@ -238,30 +242,31 @@ include __DIR__ . '/../includes/sidebar_admin.php';
                 <div class="form-group">
                     <label for="frequency">Frequency *</label>
                     <select id="frequency" name="frequency" class="input" required>
-                        <option value="once_daily">Once daily</option>
-                        <option value="twice_daily">Twice daily</option>
-                        <option value="three_times_daily">Three times daily</option>
-                        <option value="weekly">Weekly</option>
+                        <option value="once_daily" <?= ($freq ?? '')==='once_daily' ? 'selected' : '' ?>>Once daily</option>
+                        <option value="twice_daily" <?= ($freq ?? '')==='twice_daily' ? 'selected' : '' ?>>Twice daily</option>
+                        <option value="three_times_daily" <?= ($freq ?? '')==='three_times_daily' ? 'selected' : '' ?>>Three times daily</option>
+                        <option value="weekly" <?= ($freq ?? '')==='weekly' ? 'selected' : '' ?>>Weekly</option>
                     </select>
                 </div>
                 <div class="form-group">
                     <label for="start_date">Start date *</label>
                     <input id="start_date" name="start_date" type="date" class="input"
-                           value="<?= e(date('Y-m-d')) ?>" required>
+                           value="<?= e($start ?? date('Y-m-d')) ?>" required>
                 </div>
                 <div class="form-group">
                     <label for="end_date">End date *</label>
                     <input id="end_date" name="end_date" type="date" class="input"
-                           value="<?= e(date('Y-m-d', strtotime('+7 days'))) ?>" required>
+                           value="<?= e($end ?? date('Y-m-d', strtotime('+7 days'))) ?>" required>
                 </div>
             </div>
 
             <div class="form-group">
                 <label for="notes">Notes</label>
-                <textarea id="notes" name="notes" class="input" placeholder="Take with food..."></textarea>
+                <textarea id="notes" name="notes" class="input" placeholder="Take with food..."><?= e($notes ?? '') ?></textarea>
             </div>
 
             <?= csrf_field() ?>
+            <?= submission_field('medications') ?>
             <input type="hidden" name="action" value="assign">
             <button type="submit" class="btn btn--accent">Assign medication</button>
         </form>

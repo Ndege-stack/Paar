@@ -16,6 +16,7 @@ $pdo = db();
 /* ---- POST: broadcast --------------------------------------------- */
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
+    consume_submission('notifications');
 
     $audience = $_POST['audience'] ?? '';
     $patientId = filter_var($_POST['patient_id'] ?? null, FILTER_VALIDATE_INT,
@@ -137,6 +138,7 @@ include __DIR__ . '/../includes/sidebar_admin.php';
                 <input type="checkbox" name="confirm_all" value="yes">
                 I confirm this message is for all <?= count($patients) ?> active patients.
             </label>
+            <?= submission_field('notifications') ?>
             <?= csrf_field() ?>
             <button type="submit" class="btn btn--accent">Send</button>
         </form>

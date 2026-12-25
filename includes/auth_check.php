@@ -62,7 +62,7 @@ if (!empty($_SESSION['user_id'])) {
         })());
         exit;
     }
-    $_SESSION['last_active'] = time();
+    if (!defined('PAAR_RENEWAL')) $_SESSION['last_active'] = time();
 }
 
 /* ------------------------------------------------------------------ */
@@ -95,6 +95,12 @@ function csrf_field(): string
 function verify_csrf(): void
 {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') return;
+    foreach ($_POST as $value) {
+        if (!is_string($value) || str_contains($value, "\0")) {
+            http_response_code(400);
+            exit('Invalid form value. Please reload the form.');
+        }
+    }
     $submitted = $_POST['csrf_token'] ?? '';
     $expected  = $_SESSION[CSRF_TOKEN_KEY] ?? '';
     if (!is_string($submitted) || !is_string($expected) || $expected === '' ||
@@ -108,7 +114,53 @@ function verify_csrf(): void
 /* Auth state helpers                                                 */
 /* ------------------------------------------------------------------ */
 
-/** True when a user is logged in. */
+// Bind one use to one rendered action. PHP serializes requests in the same session.
+function submission_field(string $action): string
+{
+    $id = bin2hex(random_bytes(16));
+    $_SESSION['forms'][$id] = $action;
+    $_SESSION['forms'] = array_slice($_SESSION['forms'], -64, null, true);
+    return '<input type="hidden" name="submission" value="' . $id . '">';
+}
+
+function consume_submission(string $action): void
+{
+    $id = $_POST['submission'] ?? '';
+    if (($_SESSION['forms'][$id] ?? null) !== $action) {
+        flash('info', 'This form was already submitted or expired. Check the list before retrying.');
+        redirect(base_url('admin/' . $action . '.php'));
+    }
+    unset($_SESSION['forms'][$id]);
+}
+
+function chart_summary(array $labels, array $series): void
+{
+    echo '<details><summary>View chart data</summary><div class="table-wrap"><table class="table"><thead><tr><th scope="col">Category</th>';
+    foreach ($series as $name => $_) echo '<th scope="col">' . e($name) . '</th>';
+    echo '</tr></thead><tbody>';
+    foreach ($labels as $i => $label) {
+        echo '<tr><th scope="row">' . e($label) . '</th>';
+        foreach ($series as $values) echo '<td>' . e($values[$i] ?? 'No records') . '</td>';
+        echo '</tr>';
+    }
+    echo '</tbody></table></div></details>';
+}
+
+function active_patient(PDO $pdo, int $id): bool
+{
+    if ($id <= 0) return false;
+    $query = $pdo->prepare("SELECT 1 FROM patients p JOIN users u ON p.user_id=u.user_id
+        WHERE p.patient_id=? AND u.role='patient' AND u.status='active'");
+    $query->execute([$id]);
+    return (bool)$query->fetchColumn();
+}
+
+function valid_date(string $value, string $format='Y-m-d'): ?DateTime
+{
+    $date = DateTime::createFromFormat('!' . $format, $value);
+    return $date && $date->format($format) === $value && (int)$date->format('Y') >= 1000 ? $date : null;
+}
+
 function is_logged_in(): bool
 {
     return !empty($_SESSION['user_id']) && !empty($_SESSION['role']);

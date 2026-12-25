@@ -37,6 +37,7 @@ function build_today_view(PDO $pdo, array $med): array {
     $slots = slots_for_medication($med['frequency'], $med['start_date'], $med['end_date'], $today);
     $view  = [];
     foreach ($slots as $s) {
+        if ($today . ' ' . $s['time'] . ':00' < $med['created_at']) continue;
         $q = $pdo->prepare("
             SELECT status, confirmation_time FROM adherence
              WHERE medication_id = ?
@@ -127,14 +128,16 @@ include __DIR__ . '/../includes/sidebar_patient.php';
                                     <form method="post" action="<?= e(base_url('patient/confirm_medication.php')) ?>" class="form-inline gap-2">
                                         <?= csrf_field() ?>
                                         <input type="hidden" name="medication_id" value="<?= (int) $m['medication_id'] ?>">
-                                        <input type="hidden" name="slot_idx"      value="<?= (int) $s['idx'] ?>">
+                                        <input type="hidden" name="dose_date" value="<?= e($today) ?>">
+                                    <input type="hidden" name="slot_idx"      value="<?= (int) $s['idx'] ?>">
                                         <button class="btn btn--outline btn--sm" type="submit">Confirm late</button>
                                     </form>
                                 <?php else: ?>
                                     <form method="post" action="<?= e(base_url('patient/confirm_medication.php')) ?>">
                                         <?= csrf_field() ?>
                                         <input type="hidden" name="medication_id" value="<?= (int) $m['medication_id'] ?>">
-                                        <input type="hidden" name="slot_idx"      value="<?= (int) $s['idx'] ?>">
+                                        <input type="hidden" name="dose_date" value="<?= e($today) ?>">
+                                    <input type="hidden" name="slot_idx"      value="<?= (int) $s['idx'] ?>">
                                         <button class="btn btn--success btn--sm" type="submit">Confirm taken</button>
                                     </form>
                                 <?php endif; ?>

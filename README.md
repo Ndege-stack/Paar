@@ -59,7 +59,7 @@ paar/
 ├── forgot_password.php        Request a password-reset link
 ├── reset_password.php         Set a new password via emailed token
 ├── logout.php                 Session termination
-├── cron.php                   Reminder engine (run hourly)
+├── cron.php                   Reminder engine (run every five minutes)
 │
 ├── config.php                 Safe defaults + override loader (committed)
 ├── config.local.example.php   Template for real secrets — copy and edit
@@ -266,7 +266,7 @@ A patient may record a dose from its scheduled time through the end of the clini
 - Confirm `DEBUG` resolves to `false` on the production host
 - Place `config.local.php` outside the docroot if your host allows it
 - Use HTTPS (Let's Encrypt or host-managed cert)
-- Rotate the seeded admin password
+- Change the generated administrator password
 - Use a dedicated MySQL user with DML privileges only (see step 3 above)
 
 ---
@@ -276,10 +276,10 @@ A patient may record a dose from its scheduled time through the end of the clini
 1. Import `paar_db.sql`
 2. Log in with the administrator credentials you created
 3. Add a patient using your own email address
-4. Assign a once-daily medication starting today
+4. Assign a medication before its next scheduled time
 5. Schedule an appointment for tomorrow
 6. Log out, log in as the patient
-7. Confirm the dashboard shows today's dose with a **Confirm taken** button
+7. Check that a future dose is marked Upcoming and Confirm taken appears at its scheduled time
 8. Run the cron engine:
    ```bash
    php /path/to/paar/cron.php
@@ -291,13 +291,13 @@ A patient may record a dose from its scheduled time through the end of the clini
 
 ## Troubleshooting
 
-**"Database connection failed"** — verify `DB_*` values in `config.php` and confirm MySQL is running: `mysql -u <DB_USER> -p paar_db`
+**"Database connection failed"** — verify `DB_*` values in `config.local.php` and confirm MySQL is running: `mysql -u <DB_USER> -p paar_db`
 
 **"CSRF validation failed"** — the session expired or a stale form was submitted. Re-open the page and try again.
 
 **No emails sending** — check `logs/reminders.log` for `Mail SKIPPED` (PHPMailer not installed) or `Mail ERROR` (SMTP failure). For Gmail, confirm you are using an App Password, not your account password.
 
-**Charts not rendering** — open the browser console. The Chart.js CDN must be reachable. There is no offline fallback.
+**Charts not rendering** — open the browser console. The Chart.js CDN must be reachable. Use View chart data if the CDN is unavailable.
 
 **Inter font not loading** — the Google Fonts CDN must be reachable. The system falls back to system sans-serif gracefully.
 

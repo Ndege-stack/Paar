@@ -22,19 +22,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
     if ($action === 'create') {
+        consume_submission('appointments');
         $errors = [];
-        $patientId = (int) ($_POST['patient_id'] ?? 0);
+        $patientId = filter_var($_POST['patient_id'] ?? '', FILTER_VALIDATE_INT) ?: 0;
         $when      = $_POST['appointment_date'] ?? '';
         $doctor    = trim($_POST['doctor_name'] ?? '');
         $dept      = trim($_POST['department']  ?? '');
         $reason    = trim($_POST['reason']      ?? '');
 
-        if ($patientId <= 0) $errors[] = 'Patient required.';
+        if (!active_patient($pdo, $patientId)) $errors[] = 'Patient required.';
         if (!$doctor)        $errors[] = 'Doctor name required.';
         if (!$dept)          $errors[] = 'Department required.';
-        $dt = DateTime::createFromFormat('Y-m-d\TH:i', $when)
-           ?: DateTime::createFromFormat('Y-m-d H:i:s', $when);
-        if (!$dt) $errors[] = 'Valid appointment date/time required.';
+        if (mb_strlen($doctor)>100 || mb_strlen($dept)>100) $errors[] = 'Doctor and department must each fit in 100 characters.';
+        if (strlen($reason)>65535) $errors[] = 'Reason is too long.';
+        $dt = valid_date($when,'Y-m-d\\TH:i') ?? valid_date($when,'Y-m-d H:i:s');
+        if (!$dt || $dt <= new DateTime()) $errors[] = 'Choose a valid future appointment time.';
 
         if (!$errors) {
             try {
@@ -81,6 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'department'       => $dept,
                 ]);
                 flash('success', 'Appointment scheduled.');
+                redirect(base_url('admin/appointments.php'));
             } catch (Throwable $e) {
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
@@ -90,7 +93,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             flash('danger', implode(' ', $errors));
         }
-        redirect(base_url('admin/appointments.php'));
     }
 
     if ($action === 'update_status') {
@@ -122,7 +124,7 @@ $patients = $pdo->query("
      WHERE u.status='active' ORDER BY u.name
 ")->fetchAll();
 
-$preselect = (int) ($_GET['patient_id'] ?? 0);
+$preselect = $patientId ?? (int) ($_GET['patient_id'] ?? 0);
 
 $rows = $pdo->query("
     SELECT a.*, u.name AS patient_name, p.patient_id
@@ -149,7 +151,7 @@ include __DIR__ . '/../includes/sidebar_admin.php';
     <div class="table-wrap">
         <div class="table-toolbar">
             <input type="search" class="input search js-table-search"
-                   data-target="#apptTable" placeholder="Search by patient, doctor, department...">
+                   aria-label="Search appointments" data-target="#apptTable" placeholder="Search by patient, doctor, department...">
             <span class="text-muted"><?= count($rows) ?> total</span>
         </div>
         <table class="table" id="apptTable">
@@ -175,7 +177,7 @@ include __DIR__ . '/../includes/sidebar_admin.php';
                             <?= csrf_field() ?>
                             <input type="hidden" name="action"         value="update_status">
                             <input type="hidden" name="appointment_id" value="<?= (int) $r['appointment_id'] ?>">
-                            <select name="status" class="input input--compact"
+                            <select aria-label="Appointment status" name="status" class="input input--compact"
                                     onchange="this.form.submit()">
                                 <?php foreach (['scheduled','completed','missed','cancelled'] as $s): ?>
                                     <option value="<?= $s ?>" <?= $r['status']===$s?'selected':'' ?>>
@@ -221,29 +223,30 @@ include __DIR__ . '/../includes/sidebar_admin.php';
             <div class="form-row">
                 <div class="form-group">
                     <label for="appointment_date">Date & time *</label>
-                    <input id="appointment_date" name="appointment_date" type="datetime-local"
+                    <input id="appointment_date" name="appointment_date" type="datetime-local" value="<?= e($when ?? '') ?>"
                            class="input" required min="<?= e(date('Y-m-d\TH:i')) ?>">
                 </div>
             </div>
             <div class="form-row">
                 <div class="form-group">
                     <label for="doctor_name">Doctor *</label>
-                    <input id="doctor_name" name="doctor_name" type="text" class="input" required
+                    <input id="doctor_name" maxlength="100" value="<?= e($doctor ?? '') ?>" name="doctor_name" type="text" class="input" required
                            placeholder="e.g. Dr. Mwangi">
                 </div>
                 <div class="form-group">
                     <label for="department">Department *</label>
-                    <input id="department" name="department" type="text" class="input" required
+                    <input id="department" maxlength="100" value="<?= e($dept ?? '') ?>" name="department" type="text" class="input" required
                            placeholder="e.g. Outpatient, Cardiology">
                 </div>
             </div>
             <div class="form-group">
                 <label for="reason">Reason</label>
                 <textarea id="reason" name="reason" class="input"
-                          placeholder="Reason for visit..."></textarea>
+                          placeholder="Reason for visit..."><?= e($reason ?? '') ?></textarea>
             </div>
 
             <?= csrf_field() ?>
+            <?= submission_field('appointments') ?>
             <input type="hidden" name="action" value="create">
             <button type="submit" class="btn btn--accent">Schedule</button>
         </form>

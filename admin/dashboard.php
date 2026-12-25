@@ -130,6 +130,7 @@ include __DIR__ . '/../includes/sidebar_admin.php';
                 data-labels="<?= e(json_encode($labels)) ?>"
                 data-taken="<?= e(json_encode($takenSeries)) ?>"
                 data-missed="<?= e(json_encode($missedSeries)) ?>"></canvas>
+        <?php chart_summary($labels, ['Taken'=>$takenSeries,'Missed'=>$missedSeries]); ?>
     </div>
 
     <!-- Recent activity -->

@@ -76,7 +76,8 @@ include __DIR__ . '/../includes/sidebar_admin.php';
 
 <div class="card">
     <div class="card__header"><h3 class="card__title">Adherence rate — last 14 days</h3></div>
-    <canvas id="rateChart" height="100"
+    <?php chart_summary($rateLabels, ['Adherence (%)'=>$rateSeries]); ?>
+        <canvas id="rateChart" height="100"
             data-labels="<?= e(json_encode($rateLabels)) ?>"
             data-series="<?= e(json_encode($rateSeries)) ?>"></canvas>
 </div>
@@ -84,6 +85,7 @@ include __DIR__ . '/../includes/sidebar_admin.php';
 <div class="grid-2 mt-5">
     <div class="card">
         <div class="card__header"><h3 class="card__title">Appointment attendance</h3></div>
+        <?php chart_summary(array_keys($attMap), ['Appointments'=>array_values($attMap)]); ?>
         <canvas id="attChart" height="200"
                 data-scheduled="<?= (int)$attMap['scheduled'] ?>"
                 data-completed="<?= (int)$attMap['completed'] ?>"
@@ -95,7 +97,8 @@ include __DIR__ . '/../includes/sidebar_admin.php';
         <?php if (!$topMissed): ?>
             <div class="text-muted">No missed doses recorded.</div>
         <?php else: ?>
-            <canvas id="topMissedChart" height="200"
+            <?php chart_summary($topLabels, ['Missed'=>$topData]); ?>
+        <canvas id="topMissedChart" height="200"
                     data-labels="<?= e(json_encode($topLabels)) ?>"
                     data-series="<?= e(json_encode($topData)) ?>"></canvas>
         <?php endif; ?>

@@ -202,8 +202,10 @@
 
         // Reset other headers
         table.querySelectorAll('th[data-sort]').forEach(function (h) {
+            h.removeAttribute('aria-sort');
             h.classList.remove('sort-asc', 'sort-desc');
         });
+        th.setAttribute('aria-sort', dir === 'asc' ? 'ascending' : 'descending');
         th.classList.add(dir === 'asc' ? 'sort-asc' : 'sort-desc');
 
         const type = th.getAttribute('data-sort'); // 'text' | 'number' | 'date'
@@ -402,47 +404,48 @@
         });
     }
 
-    /* ---- 7. Idle timeout warning ----------------------------------- */
-    // Only on authenticated pages (they have .sidebar). Warns at 28 min,
-    // matching the server-side SESSION_IDLE_SECONDS = 30 min.
-    (function () {
-        if (!document.querySelector('.sidebar')) return;   // auth pages only
-
-        var WARN_MS  = 28 * 60 * 1000;   // warn at 28 min
-        var idleTimer;
-
-        function resetIdle() {
-            clearTimeout(idleTimer);
-            idleTimer = setTimeout(showWarning, WARN_MS);
+    // Derive the warning from the server deadline. Local gestures do not renew PHP sessions.
+    const page = document.body.dataset;
+    if (page.renew) {
+        const warning = document.createElement('div');
+        warning.id = 'idle-warning';
+        warning.setAttribute('role', 'alert');
+        warning.hidden = true;
+        const message = document.createElement('span');
+        const renew = document.createElement('button');
+        renew.className = 'btn btn--accent';
+        renew.textContent = 'Stay signed in';
+        warning.append(message, renew);
+        document.body.append(warning);
+        let deadline, timer;
+        function checkDeadline() {
+            clearTimeout(timer);
+            const left = deadline - Date.now();
+            warning.hidden = left > 120000;
+            renew.hidden = left <= 0;
+            message.textContent = left <= 0 ? 'Session expired. Sign in again before submitting.' :
+                'Your session expires in less than two minutes.';
+            if (left > 0) timer = setTimeout(checkDeadline, left > 120000 ? left - 120000 : left);
         }
-
-        function showWarning() {
-            if (document.getElementById('idle-warning')) return;
-            var div = document.createElement('div');
-            div.id = 'idle-warning';
-            div.setAttribute('role', 'alert');
-            div.innerHTML = '<div style="position:fixed;bottom:20px;left:50%;transform:translateX(-50%);'
-                + 'background:#0b3d2e;color:#fff;padding:14px 22px;border-radius:12px;z-index:9999;'
-                + 'font-size:14px;font-family:inherit;box-shadow:0 8px 24px rgba(0,0,0,0.25);display:flex;gap:14px;align-items:center">'
-                + '<span>Your session will expire in 2 minutes due to inactivity.</span>'
-                + '<button onclick="this.closest(\'#idle-warning\').remove();resetIdleWarning()" '
-                + 'style="background:#00c896;color:#0b3d2e;border:none;padding:6px 14px;border-radius:8px;'
-                + 'font-weight:700;cursor:pointer;font-family:inherit">Stay signed in</button></div>';
-            document.body.appendChild(div);
+        function sync(data) {
+            deadline = Date.now() + (data.expires - data.now) * 1000;
+            checkDeadline();
         }
-
-        window.resetIdleWarning = resetIdle;
-
-        ['mousemove','keydown','touchstart','click','scroll'].forEach(function (ev) {
-            document.addEventListener(ev, function () {
-                var w = document.getElementById('idle-warning');
-                if (w) w.remove();
-                resetIdle();
-            }, { passive: true });
-        });
-
-        resetIdle();
-    }());
+        sync(page);
+        window.addEventListener('pageshow', checkDeadline);
+        document.addEventListener('visibilitychange', checkDeadline);
+        renew.onclick = async () => {
+            renew.disabled = true;
+            try {
+                const res = await fetch(page.renew, {method:'POST', redirect:'error',
+                    body:new URLSearchParams({csrf_token:page.csrf})});
+                if (!res.ok) throw Error();
+                sync(await res.json());
+            } catch {
+                message.textContent = 'Could not renew your session. Retry or sign in again.';
+            } finally { renew.disabled = false; }
+        };
+    }
 
     /* ---- 8. Password reveal toggle --------------------------------- */
     document.addEventListener('click', function (e) {
@@ -497,4 +500,72 @@
             form.submit();
         }
     });
+    // Delay the preview so fast navigations never flash a placeholder.
+    let previewTimer, recovery;
+    function resetPage() {
+        clearTimeout(previewTimer);
+        clearTimeout(recovery);
+        document.getElementById('page-preview')?.remove();
+        document.querySelectorAll('form[data-saving]').forEach(form => {
+            delete form.dataset.saving;
+            form.removeAttribute('aria-busy');
+            form.querySelectorAll('[data-saving-label]').forEach(btn => {
+                btn.innerHTML = btn.dataset.savingLabel;
+                delete btn.dataset.savingLabel;
+                btn.disabled = false;
+            });
+        });
+    }
+    function preview() {
+        clearTimeout(previewTimer);
+        clearTimeout(recovery);
+        previewTimer = setTimeout(() => {
+            if (document.getElementById('page-preview')) return;
+            const box = document.createElement('div');
+            box.id = 'page-preview';
+            box.setAttribute('role','status');
+            box.innerHTML = '<span>Loading…</span><i></i><div><i></i><i></i><i></i></div><i></i><i></i><i></i><i></i>';
+            document.body.append(box);
+        }, 220);
+        recovery = setTimeout(resetPage, 15000);
+    }
+    window.addEventListener('pageshow', resetPage);
+    document.addEventListener('click', event => {
+        const link = event.target.closest('a[href]');
+        if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey ||
+            event.altKey || event.shiftKey || link.target || link.hasAttribute('download') ||
+            link.origin !== location.origin || link.pathname.endsWith('/export.php') ||
+            (link.pathname === location.pathname && link.search === location.search && link.hash)) return;
+        preview();
+    });
+    document.addEventListener('submit', event => {
+        if (event.defaultPrevented) return;
+        const form = event.target;
+        if (form.dataset.saving) { event.preventDefault(); return; }
+        if (form.target || form.method === 'dialog' || form.action.includes('export.php')) return;
+        form.dataset.saving = '1';
+        form.setAttribute('aria-busy','true');
+        const submit = event.submitter;
+        if (submit?.tagName === 'BUTTON') {
+            submit.dataset.savingLabel = submit.innerHTML;
+            submit.textContent = 'Please wait…';
+            // Let the browser serialize the submitter's name and value first.
+            setTimeout(() => { if (form.dataset.saving) submit.disabled = true; }, 0);
+        }
+        preview();
+    });
+    document.querySelectorAll('th[data-sort]').forEach(th => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'sort-button';
+        button.append(...th.childNodes);
+        th.append(button);
+    });
+    if (typeof window.Chart === 'undefined') {
+        document.querySelectorAll('canvas[id$="Chart"], #adherenceTrend').forEach(canvas => {
+            const note = document.createElement('p');
+            note.textContent = 'Chart unavailable. Choose “View chart data” for the figures.';
+            canvas.replaceWith(note);
+        });
+    }
 })();

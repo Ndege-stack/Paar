@@ -53,6 +53,7 @@ $unread = is_logged_in() ? unread_notifications_count() : 0;
         <style>.has-toasts .alert[data-flash] { display: block !important; }</style>
     </noscript>
 </head>
-<body>
+<body data-renew="<?= e(base_url('renew_session.php')) ?>" data-csrf="<?= e(csrf_token()) ?>"
+      data-expires="<?= (int)$_SESSION['last_active'] + SESSION_IDLE_SECONDS ?>" data-now="<?= time() ?>">
 <a class="skip-link" href="#main-content">Skip to main content</a>
 <div class="app">
