@@ -124,6 +124,10 @@ CREATE TABLE reminders (
     reminder_time   DATETIME NOT NULL,
     sent_status     ENUM('pending','sent','failed') DEFAULT 'pending',
     created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    attempts        TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    next_attempt_at DATETIME NULL,
+    notified_at     DATETIME NULL,
+    UNIQUE KEY uq_reminder (reminder_type,reference_id,reminder_time),
     INDEX idx_rem_status (sent_status),
     INDEX idx_rem_time   (reminder_time),
     FOREIGN KEY (patient_id) REFERENCES patients(patient_id) ON DELETE CASCADE

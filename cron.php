@@ -12,8 +12,7 @@
  *   2. Send pending medication reminders whose reminder_time falls
  *      within the next MEDICATION_WINDOW_MINUTES.
  *
- *   3. Send pending appointment reminders whose reminder_time falls
- *      within the next APPOINTMENT_WINDOW_HOURS.
+ *   3. Send scheduled appointments when their stored reminder time arrives.
  *
  *   4. Record each overdue dose independently using a persisted cursor.
  *
@@ -28,8 +27,7 @@
  * HOW TO RUN
  *   CLI:  php /path/to/paar/cron.php
  *   Cron: 0 * * * * /usr/bin/php /path/to/paar/cron.php >/dev/null 2>&1
- *   Web:  GET /paar/cron.php  (consider protecting with a token in
- *         production — see SECURITY note at bottom)
+ *   Web execution is disabled unless a secret token is configured.
  * =====================================================================
  */
 
@@ -51,6 +49,10 @@ if (PHP_SAPI !== 'cli' && (CRON_TOKEN === '' || !is_string($token) || !hash_equa
 }
 
 $pdo = db();
+// One worker per database. MySQL releases the advisory lock on disconnect.
+if (!(int)$pdo->query("SELECT GET_LOCK(CONCAT('paar:',LEFT(DATABASE(),55)),0)")->fetchColumn()) {
+    exit("Another reminder job is running.\n");
+}
 
 /* ------------------------------------------------------------------ */
 /* PHPMailer is loaded lazily by includes/mailer.php. If missing,     */
@@ -85,12 +87,31 @@ function send_mail(string $to, string $toName, string $subject, string $bodyHtml
 }
 
 /* ------------------------------------------------------------------ */
-/* Insert an in-app notification (idempotent against accidental dup)  */
-/* ------------------------------------------------------------------ */
-function add_notification(PDO $pdo, int $userId, string $msg): void
+// Commit the inbox record once, separately from retryable SMTP delivery.
+function deliver_reminder(PDO $pdo, array $r, string $subject, string $html, string $message): bool
 {
-    $pdo->prepare('INSERT INTO notifications (user_id, message) VALUES (?, ?)')
-        ->execute([$userId, $msg]);
+    $id = $r['reminder_id'];
+    $pdo->beginTransaction();
+    try {
+        $claim = $pdo->prepare("UPDATE reminders SET notified_at=NOW() WHERE reminder_id=? AND notified_at IS NULL");
+        $claim->execute([$id]);
+        if ($claim->rowCount()) {
+            $pdo->prepare("INSERT INTO notifications (user_id,message) VALUES (?,?)")
+                ->execute([$r['user_id'],$message]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+    $ok = send_mail($r['email'], $r['patient_name'], $subject, $html);
+    $attempt = (int)$r['attempts'] + 1;
+    $status = $ok ? 'sent' : ($attempt >= 3 ? 'failed' : 'pending');
+    $next = $status === 'pending' ? date('Y-m-d H:i:s',time()+($attempt===1 ? 600 : 1200)) : null;
+    $pdo->prepare("UPDATE reminders SET attempts=?,sent_status=?,next_attempt_at=? WHERE reminder_id=?")
+        ->execute([$attempt,$status,$next,$id]);
+    cron_log("Reminder #$id attempt $attempt: $status");
+    return $ok;
 }
 
 cron_log('===== cron run started =====');
@@ -101,7 +122,7 @@ cron_log('PHPMailer available: ' . ($mailerAvailable ? 'yes' : 'no'));
 /* ================================================================== */
 
 $activeMeds = $pdo->query("
-    SELECT medication_id, patient_id, medication_name, frequency, start_date, end_date
+    SELECT medication_id, patient_id, medication_name, frequency, start_date, end_date, created_at
       FROM medications
      WHERE end_date >= CURDATE()
 ")->fetchAll();
@@ -121,6 +142,7 @@ foreach ($activeMeds as $m) {
     foreach ([date('Y-m-d'), date('Y-m-d', strtotime('+1 day'))] as $d) {
         foreach (slots_for_medication($m['frequency'], $m['start_date'], $m['end_date'], $d) as $slot) {
             $slotTs = $d . ' ' . $slot['time'] . ':00';
+            if ($slotTs < $m['created_at']) continue;
             $queueCheck->execute([$m['medication_id'], $slotTs]);
             if ($queueCheck->fetchColumn()) continue;
             $queueInsert->execute([$m['patient_id'], $m['medication_id'], $slotTs]);
@@ -135,7 +157,7 @@ cron_log("Job 1: queued $queued new medication reminder slots.");
 /* ================================================================== */
 
 $dueMeds = $pdo->prepare("
-    SELECT r.reminder_id, r.reminder_time, r.patient_id, r.reference_id AS medication_id,
+    SELECT r.reminder_id, r.attempts, r.reminder_time, r.patient_id, r.reference_id AS medication_id,
            m.medication_name, m.dosage, m.frequency,
            u.user_id, u.email, u.name AS patient_name
       FROM reminders r
@@ -143,13 +165,17 @@ $dueMeds = $pdo->prepare("
       JOIN patients   p ON p.patient_id    = r.patient_id
       JOIN users      u ON u.user_id       = p.user_id
      WHERE r.reminder_type = 'medication'
-       AND r.sent_status   = 'pending'
+       AND r.sent_status='pending' AND r.attempts < 3
+       AND (r.next_attempt_at IS NULL OR r.next_attempt_at <= NOW())
        AND r.reminder_time <= NOW() + INTERVAL ? MINUTE
-       AND r.reminder_time >= NOW() - INTERVAL 24 HOUR
+       AND r.reminder_time > NOW() - INTERVAL ? MINUTE
+       AND r.reminder_time >= m.created_at
+       AND NOT EXISTS (SELECT 1 FROM adherence d WHERE d.medication_id=m.medication_id
+                       AND d.scheduled_at=r.reminder_time AND d.status IN ('taken','missed'))
        AND u.status = 'active'
      ORDER BY r.reminder_time ASC
 ");
-$dueMeds->execute([MEDICATION_WINDOW_MINUTES]);
+$dueMeds->execute([MEDICATION_WINDOW_MINUTES,DOSE_GRACE_MINUTES]);
 
 $medCount = 0;
 foreach ($dueMeds as $r) {
@@ -172,18 +198,12 @@ foreach ($dueMeds as $r) {
              This is an automated reminder from ' . htmlspecialchars(SITE_NAME) . '.
           </p>
         </div>';
-    $ok = send_mail($r['email'], $r['patient_name'], $subject, $bodyHtml);
-
-    // Always create an in-app notification
-    add_notification(
-        $pdo,
-        (int) $r['user_id'],
+    $ok = deliver_reminder($pdo, $r, $subject, $bodyHtml,
         'Time to take ' . $r['medication_name'] . ' (' . $r['dosage'] . ') — ' .
         date('H:i', strtotime($r['reminder_time']))
     );
 
-    $pdo->prepare('UPDATE reminders SET sent_status = ? WHERE reminder_id = ?')
-        ->execute([$ok ? 'sent' : 'failed', $r['reminder_id']]);
+
 
     cron_log(sprintf(
         'Med reminder #%d to %s (med #%d): email=%s, in-app=ok',
@@ -198,7 +218,7 @@ cron_log("Job 2: processed $medCount medication reminders.");
 /* ================================================================== */
 
 $dueAppts = $pdo->prepare("
-    SELECT r.reminder_id, r.reminder_time,
+    SELECT r.reminder_id, r.attempts, r.reminder_time,
            a.appointment_id, a.appointment_date, a.doctor_name, a.department, a.reason,
            u.user_id, u.email, u.name AS patient_name
       FROM reminders r
@@ -206,14 +226,15 @@ $dueAppts = $pdo->prepare("
       JOIN patients     p ON p.patient_id    = r.patient_id
       JOIN users        u ON u.user_id       = p.user_id
      WHERE r.reminder_type = 'appointment'
-       AND r.sent_status   = 'pending'
-       AND r.reminder_time <= NOW() + INTERVAL ? HOUR
-       AND r.reminder_time >= NOW() - INTERVAL 48 HOUR
+       AND r.sent_status='pending' AND r.attempts < 3
+       AND (r.next_attempt_at IS NULL OR r.next_attempt_at <= NOW())
+       AND r.reminder_time <= NOW()
+       AND a.appointment_date > NOW()
        AND a.status = 'scheduled'
        AND u.status = 'active'
      ORDER BY r.reminder_time ASC
 ");
-$dueAppts->execute([APPOINTMENT_WINDOW_HOURS]);
+$dueAppts->execute();
 
 $apptCount = 0;
 foreach ($dueAppts as $r) {
@@ -236,17 +257,12 @@ foreach ($dueAppts as $r) {
              This is an automated reminder from ' . htmlspecialchars(SITE_NAME) . '.
           </p>
         </div>';
-    $ok = send_mail($r['email'], $r['patient_name'], $subject, $bodyHtml);
-
-    add_notification(
-        $pdo,
-        (int) $r['user_id'],
+    $ok = deliver_reminder($pdo, $r, $subject, $bodyHtml,
         'Reminder: appointment with Dr. ' . $r['doctor_name'] .
         ' on ' . date('M j · H:i', strtotime($r['appointment_date']))
     );
 
-    $pdo->prepare('UPDATE reminders SET sent_status = ? WHERE reminder_id = ?')
-        ->execute([$ok ? 'sent' : 'failed', $r['reminder_id']]);
+
 
     cron_log(sprintf(
         'Appt reminder #%d to %s (appt #%d): email=%s, in-app=ok',
@@ -282,6 +298,14 @@ if (is_file($logFile) && filesize($logFile) > 5 * 1024 * 1024) {
     cron_log("Log retention: rotated reminders.log → " . basename($archive));
 }
 
+// End retries when the reminder is no longer useful.
+$pdo->exec("UPDATE reminders r LEFT JOIN appointments a ON r.reminder_type='appointment'
+    AND a.appointment_id=r.reference_id LEFT JOIN medications m ON r.reminder_type='medication'
+    AND m.medication_id=r.reference_id SET r.sent_status='failed',r.next_attempt_at=NULL
+    WHERE r.sent_status='pending' AND (
+      (r.reminder_type='appointment' AND (a.appointment_id IS NULL OR a.appointment_date<=NOW() OR a.status<>'scheduled'))
+      OR (r.reminder_type='medication' AND (m.medication_id IS NULL OR
+          r.reminder_time<=NOW() - INTERVAL " . DOSE_GRACE_MINUTES . " MINUTE)))");
 cron_log('===== cron run finished =====');
 
 if (PHP_SAPI !== 'cli') {
@@ -290,18 +314,3 @@ if (PHP_SAPI !== 'cli') {
          "Appointment reminders: $apptCount · Missed marked: $missedCount\n";
 }
 
-/* =====================================================================
- * SECURITY NOTE
- * If this script is reachable from the public web (e.g., served by
- * Apache at /paar/cron.php), consider one of the following:
- *
- *   (a) Restrict execution to CLI by uncommenting:
- *       if (PHP_SAPI !== 'cli') { http_response_code(403); exit; }
- *
- *   (b) Require a shared-secret token in the query string:
- *       define('CRON_TOKEN', 'change-me');                 // in config.php
- *       if (($_GET['token'] ?? '') !== CRON_TOKEN) { http_response_code(403); exit; }
- *
- *   (c) Block via .htaccess / nginx location rules.
- * =====================================================================
- */

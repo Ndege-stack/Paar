@@ -80,6 +80,10 @@ $recent = $pdo->query("
      LIMIT 100
 ")->fetchAll();
 
+$delivery = $pdo->query("SELECT SUM(sent_status='sent') sent,
+    SUM(sent_status='pending' AND attempts>0) retrying,
+    SUM(sent_status='failed') failed FROM reminders WHERE reminder_time >= NOW() - INTERVAL 7 DAY
+    AND reminder_time <= NOW()")->fetch();
 $page_title   = 'Notifications';
 $page_section = 'notifications';
 include __DIR__ . '/../includes/header.php';
@@ -93,6 +97,9 @@ include __DIR__ . '/../includes/sidebar_admin.php';
     </div>
 </div>
 
+<p class="text-muted">Reminder emails due in the past 7 days ·
+    <?= (int)$delivery['sent'] ?> sent · <?= (int)$delivery['retrying'] ?> retrying ·
+    <?= (int)$delivery['failed'] ?> failed or expired</p>
 <div class="grid-2">
     <div class="card">
         <div class="card__header"><h3 class="card__title">Send a message</h3></div>

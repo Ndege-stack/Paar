@@ -33,6 +33,8 @@ if (!function_exists('paar_mail_bootstrap')) {
         static $ready = null;
         if ($ready !== null) return $ready;
 
+        $autoload = __DIR__ . '/../vendor/autoload.php';
+        if (is_file($autoload)) require_once $autoload;
         if (class_exists('PHPMailer\\PHPMailer\\PHPMailer')) {
             return $ready = true;
         }
@@ -73,6 +75,7 @@ if (!function_exists('paar_send_mail')) {
         try {
             $mail = new PHPMailer\PHPMailer\PHPMailer(true);
             $mail->isSMTP();
+            $mail->Timeout = 15;
             $mail->Host       = MAIL_HOST;
             $mail->Port       = MAIL_PORT;
             $mail->SMTPAuth   = true;

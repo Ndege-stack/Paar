@@ -118,7 +118,7 @@ Use a new database only. No default login is installed.
 then test on a copy. In a single MySQL session set the clinic timezone
 (`SET time_zone='+03:00';` for Nairobi) and enable strict SQL mode.
 Check for null slot indices, invalid dates, and duplicate medication/patient/slot/day
-records before running `SOURCE migrations/001_doses.sql;` once. Stop on errors.
+records before running `SOURCE migrations/001_doses.sql;` then `SOURCE migrations/002_reminders.sql;` once each. Stop on errors.
 DDL commits implicitly. Restore the backup before retrying. Legacy dates are inferred
 from the old event timestamp. No missing historical outcomes are invented.
 Never run migrations on a fresh schema.
@@ -200,7 +200,7 @@ Run `php bin/create-admin.php admin@example.org` with your real administrator em
 
 ## Configuring the Cron Job
 
-The reminder engine is designed to run **once per hour**.
+The reminder engine is designed to run **every five minutes**.
 
 ### Linux / macOS
 
@@ -209,18 +209,18 @@ crontab -e
 ```
 
 ```cron
-0 * * * * /usr/bin/php /var/www/html/paar/cron.php >/dev/null 2>&1
+*/5 * * * * /usr/bin/php /var/www/html/paar/cron.php >/dev/null 2>&1
 ```
 
 ### macOS XAMPP
 
 ```cron
-0 * * * * /Applications/XAMPP/xamppfiles/bin/php /Applications/XAMPP/xamppfiles/htdocs/paar/cron.php >/dev/null 2>&1
+*/5 * * * * /Applications/XAMPP/xamppfiles/bin/php /Applications/XAMPP/xamppfiles/htdocs/paar/cron.php >/dev/null 2>&1
 ```
 
 ### Windows (Task Scheduler)
 
-1. **Create Basic Task** — trigger: Daily, repeat every 1 hour for 1 day
+1. **Create Basic Task** — trigger: Daily, repeat every 5 minutes for 1 day
 2. Action: Start a program
    - Program: `C:\xampp\php\php.exe`
    - Arguments: `C:\xampp\htdocs\paar\cron.php`
@@ -231,19 +231,15 @@ crontab -e
 php /path/to/paar/cron.php
 ```
 
-Or visit `http://localhost/paar/cron.php` directly. Output is also appended to `logs/reminders.log`.
-
-### Securing the endpoint (production)
-
-To restrict `cron.php` to CLI only:
-
-```php
-if (PHP_SAPI !== 'cli') { http_response_code(403); exit; }
-```
-
-Or require a token in the query string — see the comment block at the bottom of `cron.php`.
-
----
+Use CLI where possible. HTTP execution requires a configured, nonempty CRON_TOKEN
+and a matching token parameter. Keep the token out of logs. In-app notices are stored
+once. SMTP failures are retried on the next eligible run after 10 and 20 minutes
+(up to three attempts, only while relevant). Run every five minutes for timely retries.
+A single database worker processes reminders. SMTP itself cannot guarantee exactly-once
+delivery after a crash. Monitor terminal failures in the reminders table and job logs.
+Appointments use the stored due time (24 hours before the visit). Medication reminders
+use MEDICATION_WINDOW_MINUTES (60 by default). DOSE_GRACE_MINUTES defaults to 60.
+A patient may record a dose from its scheduled time through the end of the clinic day.
 
 ## Security
 
