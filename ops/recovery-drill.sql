@@ -1,15 +1,16 @@
--- For a disposable recovery copy named paar_recovery_drill ONLY.
--- Execute after the export's data and primary keys, BEFORE adding foreign keys.
--- The guard fails outside that database. Stop at the first error. Never deploy this schema.
-CREATE TEMPORARY TABLE drill_guard (active INT NOT NULL PRIMARY KEY);
-INSERT INTO drill_guard VALUES (1);
-INSERT INTO drill_guard SELECT 1 WHERE DATABASE() <> 'paar_recovery_drill';
-ALTER TABLE medications ADD COLUMN unresolved_assigner INT NULL, MODIFY assigned_by INT NULL;
-ALTER TABLE notifications ADD COLUMN unresolved_recipient INT NULL, MODIFY user_id INT NULL;
-UPDATE medications m LEFT JOIN users u ON u.user_id=m.assigned_by
- SET m.unresolved_assigner=m.assigned_by WHERE u.user_id IS NULL AND m.assigned_by IS NOT NULL;
-UPDATE medications SET assigned_by=NULL WHERE unresolved_assigner IS NOT NULL;
-UPDATE notifications n LEFT JOIN users u ON u.user_id=n.user_id
- SET n.unresolved_recipient=n.user_id WHERE u.user_id IS NULL AND n.user_id IS NOT NULL;
-UPDATE notifications SET user_id=NULL WHERE unresolved_recipient IS NOT NULL;
-DROP TEMPORARY TABLE drill_guard;
+-- Read-only recovery inventory. Compare with the source while writes are paused.
+SELECT DATABASE() AS selected_database,
+ (SELECT COUNT(*) FROM users) AS users_count,
+ (SELECT COUNT(*) FROM patients) AS patients_count,
+ (SELECT COUNT(*) FROM medications) AS medications_count,
+ (SELECT COUNT(*) FROM appointments) AS appointments_count,
+ (SELECT COUNT(*) FROM adherence) AS dose_count,
+ (SELECT COUNT(*) FROM reminders) AS reminder_count,
+ (SELECT COUNT(*) FROM notifications) AS notification_count,
+ (SELECT COUNT(*) FROM password_resets) AS reset_count,
+ (SELECT COUNT(*) FROM login_attempts) AS attempt_count,
+ (SELECT COUNT(*) FROM audit_log) AS audit_count;
+SELECT TABLE_NAME, COLUMN_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME
+FROM information_schema.KEY_COLUMN_USAGE
+WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL
+ORDER BY TABLE_NAME, COLUMN_NAME;

@@ -8,6 +8,7 @@ const run=(...args)=>execFileSync(php,args,{env,encoding:'utf8'});
 if (!env.DB_USER || !env.DB_PASS || require('fs').existsSync('config.local.php')) throw Error('Use an isolated checkout with test credentials');
 (async()=>{
     run('tests/seed.php');
+    console.log(run('tests/references.php'));
     console.log(run('tests/doses.php'));
     const server=spawn(php,['-S','127.0.0.1:18971'],{env,stdio:'inherit'});
     try {

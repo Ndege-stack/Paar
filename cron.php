@@ -155,7 +155,7 @@ $dueMeds = $pdo->prepare("
       JOIN patients   p ON p.patient_id    = r.patient_id
       JOIN users      u ON u.user_id       = p.user_id
      WHERE r.reminder_type = 'medication'
-       AND r.sent_status='pending' AND r.attempts < 3
+       AND r.quarantined_at IS NULL AND r.sent_status='pending' AND r.attempts < 3
        AND (r.next_attempt_at IS NULL OR r.next_attempt_at <= NOW())
        AND r.reminder_time <= NOW() + INTERVAL ? MINUTE
        AND r.reminder_time > NOW() - INTERVAL ? MINUTE
@@ -196,7 +196,7 @@ $dueAppts = $pdo->prepare("
       JOIN patients     p ON p.patient_id    = r.patient_id
       JOIN users        u ON u.user_id       = p.user_id
      WHERE r.reminder_type = 'appointment'
-       AND r.sent_status='pending' AND r.attempts < 3
+       AND r.quarantined_at IS NULL AND r.sent_status='pending' AND r.attempts < 3
        AND (r.next_attempt_at IS NULL OR r.next_attempt_at <= NOW())
        AND r.reminder_time <= NOW()
        AND a.appointment_date > NOW()
@@ -252,7 +252,7 @@ if (is_file($logFile) && filesize($logFile) > 5 * 1024 * 1024) {
 $pdo->exec("UPDATE reminders r LEFT JOIN appointments a ON r.reminder_type='appointment'
     AND a.appointment_id=r.reference_id LEFT JOIN medications m ON r.reminder_type='medication'
     AND m.medication_id=r.reference_id SET r.sent_status='failed',r.next_attempt_at=NULL
-    WHERE r.sent_status='pending' AND (
+    WHERE r.quarantined_at IS NULL AND r.sent_status='pending' AND (
       (r.reminder_type='appointment' AND (a.appointment_id IS NULL OR a.appointment_date<=NOW() OR a.status<>'scheduled'))
       OR (r.reminder_type='medication' AND (m.medication_id IS NULL OR m.stopped_at IS NOT NULL OR
           r.reminder_time<=NOW() - INTERVAL " . DOSE_GRACE_MINUTES . " MINUTE)))");

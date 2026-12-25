@@ -37,9 +37,10 @@ try {
         DB_USER, DB_PASS,
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 3]
     );
-    $pdo->query('SELECT stopped_at FROM medications LIMIT 0');
+    $pdo->query('SELECT stopped_at, unresolved_assigner FROM medications LIMIT 0');
     $pdo->query('SELECT scheduled_at, slot_idx FROM adherence LIMIT 0');
-    $pdo->query('SELECT attempts, next_attempt_at, notified_at FROM reminders LIMIT 0');
+    $pdo->query('SELECT unresolved_recipient FROM notifications LIMIT 0');
+    $pdo->query('SELECT attempts, next_attempt_at, notified_at, quarantined_at FROM reminders LIMIT 0');
     $pdo->query('SELECT 1 FROM job_progress LIMIT 0');
 } catch (Throwable $e) {
     $result['status'] = 'error';

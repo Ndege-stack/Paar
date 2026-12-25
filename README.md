@@ -118,7 +118,7 @@ Use a new database only. No default login is installed.
 then test on a copy. In a single MySQL session set the clinic timezone
 (`SET time_zone='+03:00';` for Nairobi) and enable strict SQL mode.
 Check for null slot indices, invalid dates, and duplicate medication/patient/slot/day
-records before running `SOURCE migrations/001_doses.sql;`, `SOURCE migrations/002_reminders.sql;` then `SOURCE migrations/003_history.sql;` once each. Stop on errors.
+records before running `SOURCE migrations/001_doses.sql;`, `SOURCE migrations/002_reminders.sql;`, `SOURCE migrations/003_history.sql;` then `SOURCE migrations/004_references.sql;` once each. Stop on errors.
 DDL commits implicitly. Restore the backup before retrying. Legacy dates are inferred
 from the old event timestamp. No missing historical outcomes are invented.
 Never run migrations on a fresh schema.

@@ -57,7 +57,8 @@ CREATE TABLE medications (
     end_date         DATE NOT NULL,
     stopped_at       DATETIME NULL,
     notes            TEXT,
-    assigned_by      INT NOT NULL,                       -- user_id of assigning admin
+    assigned_by      INT NULL,
+    unresolved_assigner INT NULL,
     created_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_meds_patient (patient_id),
     INDEX idx_meds_dates   (start_date, end_date),
@@ -129,6 +130,7 @@ CREATE TABLE reminders (
     attempts        TINYINT UNSIGNED NOT NULL DEFAULT 0,
     next_attempt_at DATETIME NULL,
     notified_at     DATETIME NULL,
+    quarantined_at  DATETIME NULL,
     UNIQUE KEY uq_reminder (reminder_type,reference_id,reminder_time),
     INDEX idx_rem_status (sent_status),
     INDEX idx_rem_time   (reminder_time),
@@ -140,7 +142,8 @@ CREATE TABLE reminders (
 -- ---------------------------------------------------------------------
 CREATE TABLE notifications (
     notification_id INT AUTO_INCREMENT PRIMARY KEY,
-    user_id         INT NOT NULL,
+    user_id         INT NULL,
+    unresolved_recipient INT NULL,
     message         TEXT NOT NULL,
     is_read         TINYINT(1) DEFAULT 0,
     created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
