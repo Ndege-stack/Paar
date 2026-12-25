@@ -4,7 +4,7 @@
  * PAAR — admin/medications.php
  * ---------------------------------------------------------------------
  * Assign new medications to patients, list all existing prescriptions,
- * and delete medications. Optionally pre-selects a patient via
+ * and stop medications. Optionally pre-selects a patient via
  *   ?patient_id={id}  (used from patient_detail.php).
  *
  * Side-effect on insert: a row is queued in the `reminders` table at
@@ -17,20 +17,21 @@
 require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../includes/security.php';
 require_role('admin');
+require_once __DIR__.'/../includes/lists.php';
 
 $pdo = db();
 
-/* ---- POST: assign or delete --------------------------------------- */
+/* ---- POST: assign or stop --------------------------------------- */
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
     $action = $_POST['action'] ?? '';
 
-    if ($action === 'delete') {
+    if ($action === 'stop') {
         $medId = (int) ($_POST['medication_id'] ?? 0);
         if ($medId > 0) {
-            $pdo->prepare('DELETE FROM medications WHERE medication_id = ?')->execute([$medId]);
-            audit_log('medication_delete', 'medication', $medId);
-            flash('success', 'Medication removed.');
+            $pdo->prepare('UPDATE medications SET stopped_at=NOW() WHERE medication_id = ? AND stopped_at IS NULL')->execute([$medId]);
+            audit_log('medication_stop', 'medication', $medId);
+            flash('success', 'Medication stopped. History retained.');
         }
         redirect(base_url('admin/medications.php'));
     }
@@ -142,13 +143,15 @@ $patients = $pdo->query("
 $preselect = $patientId ?? (int) ($_GET['patient_id'] ?? 0);
 
 /* ---- All medications ---------------------------------------------- */
-$rows = $pdo->query("
+$search = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
+[$rows,$page,$more] = list_page($pdo, "
     SELECT m.*, u.name AS patient_name, p.patient_id
       FROM medications m
       JOIN patients p ON p.patient_id = m.patient_id
       JOIN users    u ON u.user_id    = p.user_id
-     ORDER BY m.created_at DESC
-")->fetchAll();
+     WHERE CONCAT_WS(' ',u.name,m.medication_name,m.dosage,m.frequency) LIKE ?
+     ORDER BY m.created_at DESC, m.medication_id DESC
+", ['%'.$search.'%']);
 
 $page_title   = 'Medications';
 $page_section = 'medications';
@@ -166,11 +169,12 @@ include __DIR__ . '/../includes/sidebar_admin.php';
 <div class="grid-2">
     <!-- Existing medications -->
     <div class="table-wrap">
-        <div class="table-toolbar">
-            <input type="search" class="input search js-table-search"
-                   aria-label="Search medications" data-target="#medsTable" placeholder="Search medications...">
-            <span class="text-muted"><?= count($rows) ?> total</span>
-        </div>
+        <form class="table-toolbar" method="get" role="search">
+            <input type="search" class="input search" name="q" aria-label="Search medications"
+                placeholder="Search medications" value="<?= e($search) ?>">
+            <button class="btn" type="submit">Search</button>
+            <span><?= count($rows) ?> shown</span>
+        </form>
         <table class="table" id="medsTable">
             <thead><tr>
                 <th data-sort="text">Patient</th>
@@ -191,21 +195,22 @@ include __DIR__ . '/../includes/sidebar_admin.php';
                     <td><?= e(str_replace('_',' ', $r['frequency'])) ?></td>
                     <td><?= e($r['start_date']) ?> → <?= e($r['end_date']) ?></td>
                     <td>
-                        <form method="post"
-                              data-confirm="Delete the medication '<?= e($r['medication_name']) ?>' (<?= e($r['dosage']) ?>) for <?= e($r['patient_name']) ?>? This cannot be undone."
-                              data-confirm-title="Delete medication?"
-                              data-confirm-action="Delete medication"
+                        <?php if ($r['stopped_at']): ?>Stopped<?php else: ?><form method="post"
+                              data-confirm="Stop the medication '<?= e($r['medication_name']) ?>' (<?= e($r['dosage']) ?>) for <?= e($r['patient_name']) ?>? Previous confirmations will be retained."
+                              data-confirm-title="Stop medication?"
+                              data-confirm-action="Stop medication"
                               data-confirm-variant="danger">
                             <?= csrf_field() ?>
-                            <input type="hidden" name="action"        value="delete">
+                            <input type="hidden" name="action"        value="stop">
                             <input type="hidden" name="medication_id" value="<?= (int) $r['medication_id'] ?>">
-                            <button class="btn btn--danger btn--sm" type="submit">Delete</button>
-                        </form>
+                            <button class="btn btn--danger btn--sm" type="submit">Stop</button>
+                        </form><?php endif; ?>
                     </td>
                 </tr>
             <?php endforeach; endif; ?>
             </tbody>
         </table>
+        <?php list_navigation($page,$more,$search); ?>
     </div>
 
     <!-- Assign form -->

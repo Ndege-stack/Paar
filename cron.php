@@ -27,7 +27,7 @@
  * HOW TO RUN
  *   CLI:  php /path/to/paar/cron.php
  *   Cron: every five minutes, using /usr/bin/php /path/to/paar/cron.php >/dev/null 2>&1
- *   Web execution is disabled unless a secret token is configured.
+ *   CLI only. Monitor the completion heartbeat outside the public web root.
  * =====================================================================
  */
 
@@ -39,11 +39,7 @@ require_once __DIR__ . '/includes/mailer.php';       // paar_send_mail() / paar_
 /* ------------------------------------------------------------------ */
 /* Access guard                                                       */
 /* ---------------------------------------------------------------- - */
-/* Allow CLI runs unconditionally. Web requests must include          */
-/* ?token=CRON_TOKEN that matches the secret in config.php.           */
-/* ------------------------------------------------------------------ */
-$token = $_GET['token'] ?? '';
-if (PHP_SAPI !== 'cli' && (CRON_TOKEN === '' || !is_string($token) || !hash_equals(CRON_TOKEN, $token))) {
+if (PHP_SAPI !== 'cli') {
     http_response_code(403);
     exit('Forbidden');
 }
@@ -77,13 +73,7 @@ function cron_log(string $msg): void
 /* ------------------------------------------------------------------ */
 function send_mail(string $to, string $toName, string $subject, string $bodyHtml): bool
 {
-    if (!paar_mail_available()) {
-        cron_log("Mail SKIPPED (PHPMailer not installed) to {$to} — {$subject}");
-        return false;
-    }
-    $ok = paar_send_mail($to, $toName, $subject, $bodyHtml);
-    if (!$ok) cron_log('Mail ERROR to ' . $to . ' — see logs/mailer.log');
-    return $ok;
+    return paar_send_mail($to, $toName, $subject, $bodyHtml);
 }
 
 /* ------------------------------------------------------------------ */
@@ -124,7 +114,7 @@ cron_log('PHPMailer available: ' . ($mailerAvailable ? 'yes' : 'no'));
 $activeMeds = $pdo->query("
     SELECT medication_id, patient_id, medication_name, frequency, start_date, end_date, created_at
       FROM medications
-     WHERE end_date >= CURDATE()
+     WHERE stopped_at IS NULL AND end_date >= CURDATE()
 ")->fetchAll();
 
 $queueCheck = $pdo->prepare("
@@ -161,7 +151,7 @@ $dueMeds = $pdo->prepare("
            m.medication_name, m.dosage, m.frequency,
            u.user_id, u.email, u.name AS patient_name
       FROM reminders r
-      JOIN medications m ON m.medication_id = r.reference_id
+      JOIN medications m ON m.medication_id = r.reference_id AND m.stopped_at IS NULL AND m.patient_id=r.patient_id
       JOIN patients   p ON p.patient_id    = r.patient_id
       JOIN users      u ON u.user_id       = p.user_id
      WHERE r.reminder_type = 'medication'
@@ -179,25 +169,8 @@ $dueMeds->execute([MEDICATION_WINDOW_MINUTES,DOSE_GRACE_MINUTES]);
 
 $medCount = 0;
 foreach ($dueMeds as $r) {
-    $when     = date('l, j M Y · H:i', strtotime($r['reminder_time']));
-    $subject  = 'PAAR Reminder: time for ' . $r['medication_name'];
-    $bodyHtml = '
-        <div style="font-family:Arial,sans-serif;color:#0d1f17">
-          <h2 style="color:#0b3d2e">Hello ' . htmlspecialchars($r['patient_name']) . ',</h2>
-          <p>It is almost time to take your medication:</p>
-          <p style="font-size:18px;background:#f4f6f3;padding:12px;border-radius:8px;border-left:4px solid #00c896">
-             <b>' . htmlspecialchars($r['medication_name']) . '</b><br>
-             Dosage: ' . htmlspecialchars($r['dosage']) . '<br>
-             Scheduled: ' . htmlspecialchars($when) . '
-          </p>
-          <p>After taking it, please open PAAR and tap <b>Confirm taken</b> on your dashboard.</p>
-          <p><a href="' . SITE_URL . '/patient/dashboard.php"
-                style="background:#0b3d2e;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;display:inline-block;font-weight:600">
-                Open PAAR dashboard</a></p>
-          <p style="color:#5a7066;font-size:12px;margin-top:24px">
-             This is an automated reminder from ' . htmlspecialchars(SITE_NAME) . '.
-          </p>
-        </div>';
+    $subject = 'PAAR notification';
+    $bodyHtml = '<p>You have a new reminder. <a href="'.htmlspecialchars(SITE_URL, ENT_QUOTES).'/patient/dashboard.php">Sign in to PAAR</a> to view it.</p>';
     $ok = deliver_reminder($pdo, $r, $subject, $bodyHtml,
         'Time to take ' . $r['medication_name'] . ' (' . $r['dosage'] . ') — ' .
         date('H:i', strtotime($r['reminder_time']))
@@ -205,10 +178,7 @@ foreach ($dueMeds as $r) {
 
 
 
-    cron_log(sprintf(
-        'Med reminder #%d to %s (med #%d): email=%s, in-app=ok',
-        $r['reminder_id'], $r['email'], $r['medication_id'], $ok ? 'sent' : 'failed'
-    ));
+
     $medCount++;
 }
 cron_log("Job 2: processed $medCount medication reminders.");
@@ -222,7 +192,7 @@ $dueAppts = $pdo->prepare("
            a.appointment_id, a.appointment_date, a.doctor_name, a.department, a.reason,
            u.user_id, u.email, u.name AS patient_name
       FROM reminders r
-      JOIN appointments a ON a.appointment_id = r.reference_id
+      JOIN appointments a ON a.appointment_id = r.reference_id AND a.patient_id=r.patient_id
       JOIN patients     p ON p.patient_id    = r.patient_id
       JOIN users        u ON u.user_id       = p.user_id
      WHERE r.reminder_type = 'appointment'
@@ -238,25 +208,8 @@ $dueAppts->execute();
 
 $apptCount = 0;
 foreach ($dueAppts as $r) {
-    $when     = date('l, j M Y · H:i', strtotime($r['appointment_date']));
-    $subject  = 'PAAR Reminder: appointment with Dr. ' . $r['doctor_name'];
-    $bodyHtml = '
-        <div style="font-family:Arial,sans-serif;color:#0d1f17">
-          <h2 style="color:#0b3d2e">Hello ' . htmlspecialchars($r['patient_name']) . ',</h2>
-          <p>This is a reminder that you have an upcoming appointment:</p>
-          <p style="font-size:18px;background:#f4f6f3;padding:12px;border-radius:8px;border-left:4px solid #f0a500">
-             <b>' . htmlspecialchars($when) . '</b><br>
-             With: Dr. ' . htmlspecialchars($r['doctor_name']) . '<br>
-             Department: ' . htmlspecialchars($r['department']) .
-             ($r['reason'] ? '<br>Reason: ' . htmlspecialchars($r['reason']) : '') . '
-          </p>
-          <p><a href="' . SITE_URL . '/patient/appointments.php"
-                style="background:#0b3d2e;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;display:inline-block;font-weight:600">
-                View your appointments</a></p>
-          <p style="color:#5a7066;font-size:12px;margin-top:24px">
-             This is an automated reminder from ' . htmlspecialchars(SITE_NAME) . '.
-          </p>
-        </div>';
+    $subject = 'PAAR notification';
+    $bodyHtml = '<p>You have a new reminder. <a href="'.htmlspecialchars(SITE_URL, ENT_QUOTES).'/patient/dashboard.php">Sign in to PAAR</a> to view it.</p>';
     $ok = deliver_reminder($pdo, $r, $subject, $bodyHtml,
         'Reminder: appointment with Dr. ' . $r['doctor_name'] .
         ' on ' . date('M j · H:i', strtotime($r['appointment_date']))
@@ -264,10 +217,7 @@ foreach ($dueAppts as $r) {
 
 
 
-    cron_log(sprintf(
-        'Appt reminder #%d to %s (appt #%d): email=%s, in-app=ok',
-        $r['reminder_id'], $r['email'], $r['appointment_id'], $ok ? 'sent' : 'failed'
-    ));
+
     $apptCount++;
 }
 cron_log("Job 3: processed $apptCount appointment reminders.");
@@ -304,8 +254,12 @@ $pdo->exec("UPDATE reminders r LEFT JOIN appointments a ON r.reminder_type='appo
     AND m.medication_id=r.reference_id SET r.sent_status='failed',r.next_attempt_at=NULL
     WHERE r.sent_status='pending' AND (
       (r.reminder_type='appointment' AND (a.appointment_id IS NULL OR a.appointment_date<=NOW() OR a.status<>'scheduled'))
-      OR (r.reminder_type='medication' AND (m.medication_id IS NULL OR
+      OR (r.reminder_type='medication' AND (m.medication_id IS NULL OR m.stopped_at IS NOT NULL OR
           r.reminder_time<=NOW() - INTERVAL " . DOSE_GRACE_MINUTES . " MINUTE)))");
+if (file_put_contents(LOG_PATH.'/worker.heartbeat', (string)time(), LOCK_EX) === false) {
+    fwrite(STDERR, "Cannot update heartbeat.\n");
+    exit(1);
+}
 cron_log('===== cron run finished =====');
 
 if (PHP_SAPI !== 'cli') {

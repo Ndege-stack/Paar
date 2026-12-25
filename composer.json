@@ -1,0 +1,1 @@
+{"name":"ndege-stack/paar","type":"project","require":{"php":"^8.2","ext-pdo_mysql":"*","ext-mbstring":"*","phpmailer/phpmailer":"7.5.0"}}

@@ -61,6 +61,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $d = DateTime::createFromFormat('Y-m-d', $old['date_of_birth']);
         if (!$d || $d->format('Y-m-d') !== $old['date_of_birth'] || $d > new DateTime('today')) {
             $errors['date_of_birth'] = 'Enter a valid date of birth.';
+        } elseif ($d->diff(new DateTime('today'))->y < 18) {
+            $errors['date_of_birth'] = 'Please contact your clinic for registration with a guardian.';
         }
     }
     if ($old['phone'] !== '' && !preg_match('/^[0-9+\-\s()]{7,20}$/', $old['phone'])) {
@@ -69,7 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     /* ---- Rate limiting -------------------------------------------- */
     if (!$errors) {
-        $wait = login_lockout_seconds($old['email']);
+        $wait = request_wait('register', $old['email']);
         if ($wait > 0) {
             $mins = (int) ceil($wait / 60);
             $errors['form'] = 'Too many registration attempts from this address. '
@@ -325,6 +327,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
 
             <?= csrf_field() ?>
+            <p>Review the <a href="privacy.php" target="_blank" rel="noopener">privacy policy (opens in a new tab)</a> before registering. Your clinic uses these details to manage your care. Only provide emergency contact details you have permission to share. For a child, contact the clinic directly.</p>
             <button type="submit" class="btn btn--primary btn--block btn--lg">Create account</button>
 
             <p class="alt-action">

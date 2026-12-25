@@ -26,8 +26,7 @@ $today = date('Y-m-d');
 
 /* ---- Active medications for today --------------------------------- */
 $stmt = $pdo->prepare("
-    SELECT * FROM medications
-     WHERE patient_id = ? AND start_date <= ? AND end_date >= ?
+    SELECT * FROM medications WHERE stopped_at IS NULL AND patient_id = ? AND start_date <= ? AND end_date >= ?
      ORDER BY medication_name
 ");
 $stmt->execute([$patientId, $today, $today]);
@@ -39,10 +38,10 @@ $adStmt = $pdo->prepare("
     SELECT medication_id, slot_idx, status, confirmation_time
       FROM adherence
      WHERE patient_id = ?
-       AND DATE(scheduled_at) = ?
+       AND scheduled_at >= ? AND scheduled_at < DATE_ADD(?, INTERVAL 1 DAY)
      ORDER BY scheduled_at DESC
 ");
-$adStmt->execute([$patientId, $today]);
+$adStmt->execute([$patientId, $today, $today]);
 $adBySlot = [];   // keyed as "medId:slotIdx" -> row
 foreach ($adStmt->fetchAll() as $adRow) {
     $key = $adRow['medication_id'] . ':' . $adRow['slot_idx'];

@@ -39,7 +39,7 @@ $year = date('Y');
         Privacy Policy
     </h1>
     <p style="color:var(--text-muted);margin-bottom:40px">
-        Last updated: <?= date('j F Y') ?>
+        Last updated: 25 December 2026
     </p>
 
     <section>
@@ -47,8 +47,7 @@ $year = date('Y');
         <p>
             <?= e(SITE_NAME) ?> ("we", "us", "our") is a patient adherence and appointment
             reminder platform built for small and medium clinics. This policy explains what
-            personal data we collect, how we use it, and your rights over it, in accordance
-            with the <strong>Kenya Data Protection Act, 2019</strong>.
+            personal data we collect, how we use it, and your rights over it, with reference to the <strong>Kenya Data Protection Act, 2019</strong>.
         </p>
     </section>
 
@@ -63,7 +62,7 @@ $year = date('Y');
             <li><strong>Technical data</strong> — IP address, browser user-agent, session identifiers</li>
             <li><strong>Usage data</strong> — actions taken within the platform (audit log)</li>
         </ul>
-        <p>We do not collect payment information, biometric data, or any data from third parties.</p>
+        <p>Your clinic may enter information on your behalf. Hosting, email and external asset providers may process contact or technical data. Ask your clinic about providers, storage locations and applicable safeguards before registering.</p>
     </section>
 
     <section>
@@ -73,6 +72,7 @@ $year = date('Y');
             <li>Providing medication and appointment reminders</li>
             <li>Enabling your clinic to monitor your adherence to prescribed treatment</li>
             <li>Authenticating your identity when you sign in</li>
+            <li>Routing optional feedback categories to clinic administrators</li>
             <li>Security and fraud prevention (rate limiting, audit logging)</li>
         </ul>
         <p>We do not sell, share, or transfer your data to third parties for marketing purposes.</p>
@@ -99,7 +99,7 @@ $year = date('Y');
         <p>
             Your personal data is retained for the duration of your active patient relationship
             with the clinic, plus a reasonable period thereafter for clinical record-keeping
-            purposes. Audit log entries older than 12 months are automatically purged.
+            purposes. A scheduled maintenance task targets audit entries older than 365 days. Delays and backup retention may extend this period. Ask your clinic for its retention schedule.
         </p>
     </section>
 
@@ -133,8 +133,7 @@ $year = date('Y');
         <h2>8. Cookies</h2>
         <p>
             We use a single session cookie (<code><?= e(SESSION_NAME) ?></code>) which is
-            strictly necessary for authentication. No tracking, analytics, or advertising
-            cookies are set. The cookie expires when you close your browser or are signed out.
+            strictly necessary for authentication. Your hosting provider may also set security cookies. The cookie expires when you close your browser or are signed out.
         </p>
     </section>
 
@@ -142,13 +141,16 @@ $year = date('Y');
         <h2>9. Changes to this policy</h2>
         <p>
             We may update this policy when our practices change. The "Last updated" date at
-            the top will reflect any changes. Continued use of the platform after changes
-            constitutes acceptance of the revised policy.
-        </p>
+            the top will reflect any changes. </p>
     </section>
 
     <section>
-        <h2>10. Contact</h2>
+        <h2 id="contact">10. Contact</h2>
+        <p><?= e(CLINIC_NAME ?: 'Your clinic') ?>
+        <?php if (filter_var(SUPPORT_EMAIL, FILTER_VALIDATE_EMAIL)): ?>
+            · <a href="mailto:<?= e(SUPPORT_EMAIL) ?>"><?= e(SUPPORT_EMAIL) ?></a>
+        <?php endif; ?></p>
+        <p>For feedback or a privacy request, contact the clinic directly. Leave medical details and passwords out of email. You may also <a href="https://www.odpc.go.ke/">contact Kenya’s Office of the Data Protection Commissioner</a>.</p>
         <p>
             Questions about this privacy policy should be directed to your clinic administrator.
             For platform-level concerns, contact the PAAR development team.

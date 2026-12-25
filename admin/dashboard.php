@@ -19,7 +19,7 @@ $totalPatients = (int) $pdo->query(
 )->fetchColumn();
 
 $activeMeds = (int) $pdo->query(
-    "SELECT COUNT(*) FROM medications WHERE end_date >= CURDATE() AND start_date <= CURDATE()"
+    "SELECT COUNT(*) FROM medications WHERE stopped_at IS NULL AND end_date >= CURDATE() AND start_date <= CURDATE()"
 )->fetchColumn();
 
 $apptsToday = (int) $pdo->query(

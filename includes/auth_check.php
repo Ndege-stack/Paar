@@ -32,6 +32,9 @@ if (session_status() === PHP_SESSION_NONE) {
         (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ||
         (($_SERVER['SERVER_PORT'] ?? null) == 443)
     );
+    ini_set('session.use_strict_mode', '1');
+    header('Cache-Control: no-store, private');
+    header('Referrer-Policy: no-referrer');
     session_name(SESSION_NAME);
     session_set_cookie_params([
         'lifetime' => 0,
@@ -47,6 +50,19 @@ if (session_status() === PHP_SESSION_NONE) {
 // Idle timeout: if the user has been inactive for SESSION_IDLE_SECONDS,
 // destroy the session and redirect to login.
 if (!empty($_SESSION['user_id'])) {
+    $check = db()->prepare('SELECT status, role, password, email FROM users WHERE user_id=?');
+    $check->execute([$_SESSION['user_id']]);
+    $account = $check->fetch();
+    if (!$account || $account['status'] !== 'active' || $account['role'] !== ($_SESSION['role'] ?? '')
+        || !hash_equals(hash('sha256', $account['password'].'|'.$account['email']), $_SESSION['binding'] ?? '')
+        || ($account['role'] === 'admin' && ADMIN_EMAIL_OTP && empty($_SESSION['otp_verified']))
+        || time() - ($_SESSION['signed_in'] ?? 0) >= 43200) {
+        $_SESSION = [];
+        session_regenerate_id(true);
+        header('Location: '.SITE_URL.'/login.php');
+        exit;
+    }
+    unset($account, $check);
     $lastActive = $_SESSION['last_active'] ?? time();
     if ((time() - $lastActive) > SESSION_IDLE_SECONDS) {
         session_unset();

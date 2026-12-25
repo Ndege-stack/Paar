@@ -1,0 +1,41 @@
+name: PAAR checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      db:
+        image: mariadb:11.4
+        env:
+          MARIADB_DATABASE: paar_test
+          MARIADB_USER: runner
+          MARIADB_PASSWORD: synthetic-only
+          MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+        ports:
+          - 33971:3306
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, mbstring, zip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: git ls-files -z '*.php' | xargs -0 -n1 php -l
+      - run: composer install --no-dev --no-plugins --no-scripts --no-interaction && composer audit --locked
+      - run: npm install --no-save --ignore-scripts playwright-core@1.66.1
+      - run: node tests/archive.cjs && node tests/run.cjs
+        env:
+          DB_USER: runner
+          DB_PASS: synthetic-only
+          CHROME_PATH: /usr/bin/google-chrome
+      - run: php bin/package.php release.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paar-web
+          path: release.zip

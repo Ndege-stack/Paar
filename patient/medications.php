@@ -32,22 +32,19 @@ $meds = $stmt->fetchAll();
 /**
  * For a medication, build today's slots with their current status.
  */
-function build_today_view(PDO $pdo, array $med): array {
+$todayRows = $pdo->prepare("SELECT medication_id,slot_idx,status,confirmation_time FROM adherence
+    WHERE patient_id=? AND scheduled_at>=CURDATE() AND scheduled_at<CURDATE()+INTERVAL 1 DAY ORDER BY scheduled_at");
+$todayRows->execute([$patientId]);
+$bySlot = [];
+foreach ($todayRows as $row) $bySlot[$row['medication_id']][$row['slot_idx']] = $row;
+
+function build_today_view(array $bySlot, array $med): array {
     $today = date('Y-m-d');
     $slots = slots_for_medication($med['frequency'], $med['start_date'], $med['end_date'], $today);
     $view  = [];
     foreach ($slots as $s) {
         if ($today . ' ' . $s['time'] . ':00' < $med['created_at']) continue;
-        $q = $pdo->prepare("
-            SELECT status, confirmation_time FROM adherence
-             WHERE medication_id = ?
-               AND patient_id    = ?
-               AND slot_idx      = ?
-               AND DATE(scheduled_at) = ?
-             ORDER BY scheduled_at DESC LIMIT 1
-        ");
-        $q->execute([$med['medication_id'], $med['patient_id'], $s['idx'], $today]);
-        $row = $q->fetch();
+        $row = $bySlot[$med['medication_id']][$s['idx']] ?? null;
         $view[] = array_merge($s, [
             'status' => $row['status'] ?? 'pending',
             'confirmed_at' => ($row['status'] ?? '') === 'taken' ? $row['confirmation_time'] : null,
@@ -75,8 +72,8 @@ include __DIR__ . '/../includes/sidebar_patient.php';
     </div>
 <?php else: ?>
     <?php foreach ($meds as $m):
-        $isActive = ($m['start_date'] <= $today && $m['end_date'] >= $today);
-        $todayView = $isActive ? build_today_view($pdo, $m) : [];
+        $isActive = (!$m['stopped_at'] && $m['start_date'] <= $today && $m['end_date'] >= $today);
+        $todayView = $isActive ? build_today_view($bySlot, $m) : [];
     ?>
         <div class="card">
             <div class="card__header">

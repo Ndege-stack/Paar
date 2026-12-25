@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // Cheap rate-limit reuse: same window/threshold as login lockout.
-    if (!$errors && login_lockout_seconds($email) > 0) {
+    if (!$errors && request_wait('reset', $email) > 0) {
         $errors['form'] = 'Too many attempts. Please try again in a few minutes.';
     }
 

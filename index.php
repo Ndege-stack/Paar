@@ -297,7 +297,7 @@ $year = date('Y');
                 <h3>Adherence tracking</h3>
                 <p>
                     Per-slot dose confirmation with streaks, 30-day trends, and automatic
-                    missed-dose detection after a 4-hour grace window.
+                    missed-dose detection after the configured grace period.
                 </p>
                 <ul class="land-feature__list">
                     <li><span class="land-tick"></span> One-tap "Confirm taken"</li>
@@ -465,7 +465,7 @@ $year = date('Y');
                 <div class="land-how__num">03</div>
                 <h3>Cron flags the gaps</h3>
                 <p>
-                    Four hours past a scheduled dose with no confirmation? The reminder
+                    No confirmation by the end of the grace period? The reminder
                     engine auto-marks it missed and notifies the patient.
                 </p>
             </li>
@@ -637,8 +637,8 @@ $year = date('Y');
         <div class="land-foot__col">
             <div class="land-foot__col-title">Company</div>
             <a href="#top">About</a>
-            <a href="#security">Privacy</a>
-            <a href="mailto:hello@paar.local">Contact</a>
+            <a href="privacy.php">Privacy</a>
+            <a href="privacy.php#contact">Contact</a>
         </div>
     </div>
     <div class="land-foot__bar">

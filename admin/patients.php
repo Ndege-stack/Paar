@@ -11,6 +11,7 @@
 require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../includes/security.php';
 require_role('admin');
+require_once __DIR__.'/../includes/lists.php';
 
 $pdo = db();
 
@@ -42,12 +43,10 @@ $baseQuery = "
     SELECT
         u.user_id, u.name, u.email, u.status, u.created_at,
         p.patient_id, p.phone,
-        COUNT(DISTINCT m.medication_id)          AS med_count,
-        MAX(CASE WHEN a.status='taken' THEN a.confirmation_time END) AS last_taken
+        (SELECT COUNT(*) FROM medications m WHERE m.patient_id=p.patient_id) AS med_count,
+        (SELECT MAX(a.confirmation_time) FROM adherence a WHERE a.patient_id=p.patient_id AND a.status='taken') AS last_taken
       FROM users u
       JOIN patients p     ON p.user_id     = u.user_id
-      LEFT JOIN medications m ON m.patient_id = p.patient_id
-      LEFT JOIN adherence   a ON a.patient_id = p.patient_id
      WHERE u.role = 'patient'";
 
 if ($search !== '') {
@@ -57,12 +56,8 @@ if ($search !== '') {
 } else {
     $searchParams = [];
 }
-$baseQuery .= " GROUP BY u.user_id, u.name, u.email, u.status, u.created_at, p.patient_id, p.phone
-               ORDER BY u.created_at DESC";
-
-$stmt = $pdo->prepare($baseQuery);
-$stmt->execute($searchParams);
-$rows = $stmt->fetchAll();
+$baseQuery .= " ORDER BY u.created_at DESC, u.user_id DESC";
+[$rows,$page,$more] = list_page($pdo,$baseQuery,$searchParams);
 
 $page_title   = 'Patients';
 $page_section = 'patients';
@@ -94,7 +89,7 @@ include __DIR__ . '/../includes/sidebar_admin.php';
         <?php if ($search !== ''): ?>
             <a class="btn btn--outline btn--sm" href="<?= e(base_url('admin/patients.php')) ?>">Clear</a>
         <?php endif; ?>
-        <span class="text-muted"><?= count($rows) ?> patient<?= count($rows)===1?'':'s' ?>
+        <span class="text-muted">Showing <?= count($rows) ?> patient<?= count($rows)===1?'':'s' ?>
             <?= $search !== '' ? 'matching &ldquo;' . e($search) . '&rdquo;' : '' ?>
         </span>
     </form>
@@ -166,6 +161,7 @@ include __DIR__ . '/../includes/sidebar_admin.php';
         <?php endforeach; endif; ?>
         </tbody>
     </table>
+        <?php list_navigation($page,$more,$search); ?>
 </div>
 
 <?php include __DIR__ . '/../includes/footer.php'; ?>

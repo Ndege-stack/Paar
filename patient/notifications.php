@@ -15,13 +15,28 @@ require_role('patient');
 
 $pdo    = db();
 $userId = current_user_id();
+$topics = ['navigation'=>'Hard to find a feature', 'readability'=>'Text or layout problem',
+    'speed'=>'Page loaded slowly', 'useful'=>'Helpful experience', 'other'=>'Other usability issue'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
     $action = $_POST['action'] ?? '';
     $id     = (int) ($_POST['notification_id'] ?? 0);
 
-    if ($action === 'read_all') {
+    if ($action === 'feedback') {
+        $topic = $_POST['topic'] ?? '';
+        if (!isset($topics[$topic])) {
+            flash('danger','Choose a feedback category.');
+        } elseif (request_wait('feedback', (string)$userId)) {
+            flash('info','Please wait 15 minutes before sending more feedback.');
+        } else {
+            $send = $pdo->prepare("INSERT INTO notifications(user_id,message)
+                SELECT user_id, ? FROM users WHERE role='admin' AND status='active'");
+            $send->execute(['Product feedback — '.$topics[$topic]]);
+            if ($send->rowCount()) flash('success','Thank you. Feedback delivered to the clinic inbox.');
+            else flash('danger','No administrator is available. Contact your clinic directly.');
+        }
+    } elseif ($action === 'read_all') {
         $pdo->prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0')
             ->execute([$userId]);
     } elseif ($id > 0 && $action === 'read') {
@@ -126,4 +141,20 @@ include __DIR__ . '/../includes/sidebar_patient.php';
     </ul>
 <?php endif; ?>
 
+<section class="card" id="feedback">
+    <h2>Give feedback</h2>
+    <p>Only the category goes to the clinic administrators. For medical concerns, contact your clinic directly.</p>
+    <form method="post">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="feedback">
+        <label for="topic">How was PAAR today?</label>
+        <select class="input" name="topic" id="topic" required>
+            <option value="">Choose a category</option>
+            <?php foreach ($topics as $key=>$text): ?>
+                <option value="<?= e($key) ?>"><?= e($text) ?></option>
+            <?php endforeach; ?>
+        </select>
+        <button class="btn btn--primary" type="submit">Send feedback</button>
+    </form>
+</section>
 <?php include __DIR__ . '/../includes/footer.php'; ?>

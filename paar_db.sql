@@ -55,6 +55,7 @@ CREATE TABLE medications (
     frequency        ENUM('once_daily','twice_daily','three_times_daily','weekly') NOT NULL,
     start_date       DATE NOT NULL,
     end_date         DATE NOT NULL,
+    stopped_at       DATETIME NULL,
     notes            TEXT,
     assigned_by      INT NOT NULL,                       -- user_id of assigning admin
     created_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -101,6 +102,7 @@ CREATE TABLE adherence (
     INDEX idx_scheduled (scheduled_at),
     status              ENUM('taken','missed','pending') DEFAULT 'pending',
     notes               TEXT,
+    INDEX idx_patient_schedule (patient_id, scheduled_at),
     INDEX idx_adh_patient  (patient_id),
     INDEX idx_adh_med      (medication_id),
     INDEX idx_adh_status   (status),

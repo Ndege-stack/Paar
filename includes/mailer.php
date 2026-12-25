@@ -68,8 +68,8 @@ if (!function_exists('paar_send_mail')) {
      * Quietly logs and returns false when PHPMailer or SMTP is unavailable.
      */
     function paar_send_mail(string $to, string $toName, string $subject, string $bodyHtml): bool {
-        if (!paar_mail_bootstrap()) {
-            paar_mail_log("SKIP (PHPMailer not installed) to {$to} — {$subject}");
+        if (MAIL_HOST === '' || MAIL_FROM === '' || !paar_mail_bootstrap()) {
+            error_log("PAAR mail delivery unavailable");
             return false;
         }
         try {
@@ -94,7 +94,7 @@ if (!function_exists('paar_send_mail')) {
             $mail->send();
             return true;
         } catch (Throwable $e) {
-            paar_mail_log('ERROR to ' . $to . ': ' . $e->getMessage());
+            error_log("PAAR mail delivery unavailable");
             return false;
         }
     }

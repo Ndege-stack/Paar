@@ -4,7 +4,7 @@
  * PAAR — admin/appointments.php
  * ---------------------------------------------------------------------
  * Schedule new appointments, list all appointments, update their status
- * (scheduled / completed / missed / cancelled), and delete them.
+ * (scheduled / completed / missed / cancelled), and cancel them.
  *
  * On schedule: queues a reminder 24 hours before the appointment so
  * cron.php can email the patient.
@@ -13,6 +13,7 @@
 
 require_once __DIR__ . '/../includes/auth_check.php';
 require_role('admin');
+require_once __DIR__.'/../includes/lists.php';
 
 $pdo = db();
 
@@ -107,12 +108,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect(base_url('admin/appointments.php'));
     }
 
-    if ($action === 'delete') {
+    if ($action === 'cancel') {
         $id = (int) ($_POST['appointment_id'] ?? 0);
         if ($id > 0) {
-            $pdo->prepare('DELETE FROM appointments WHERE appointment_id = ?')->execute([$id]);
-            audit_log('appointment_delete', 'appointment', $id);
-            flash('success', 'Appointment removed.');
+            $cancel = $pdo->prepare("UPDATE appointments SET status='cancelled' WHERE appointment_id = ? AND status='scheduled'");
+            $cancel->execute([$id]);
+            if ($cancel->rowCount()) {
+                audit_log('appointment_cancel', 'appointment', $id);
+                flash('success', 'Appointment cancelled. History retained.');
+            } else {
+                flash('info', 'Only scheduled appointments can be cancelled.');
+            }
         }
         redirect(base_url('admin/appointments.php'));
     }
@@ -126,13 +132,15 @@ $patients = $pdo->query("
 
 $preselect = $patientId ?? (int) ($_GET['patient_id'] ?? 0);
 
-$rows = $pdo->query("
+$search = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
+[$rows,$page,$more] = list_page($pdo, "
     SELECT a.*, u.name AS patient_name, p.patient_id
       FROM appointments a
       JOIN patients p ON p.patient_id = a.patient_id
       JOIN users    u ON u.user_id    = p.user_id
-     ORDER BY a.appointment_date DESC
-")->fetchAll();
+     WHERE CONCAT_WS(' ',u.name,a.doctor_name,a.department,a.status) LIKE ?
+     ORDER BY a.appointment_date DESC, a.appointment_id DESC
+", ['%'.$search.'%']);
 
 $page_title   = 'Appointments';
 $page_section = 'appointments';
@@ -149,11 +157,12 @@ include __DIR__ . '/../includes/sidebar_admin.php';
 
 <div class="grid-2">
     <div class="table-wrap">
-        <div class="table-toolbar">
-            <input type="search" class="input search js-table-search"
-                   aria-label="Search appointments" data-target="#apptTable" placeholder="Search by patient, doctor, department...">
-            <span class="text-muted"><?= count($rows) ?> total</span>
-        </div>
+        <form class="table-toolbar" method="get" role="search">
+            <input type="search" class="input search" name="q" aria-label="Search appointments"
+                placeholder="Search appointments" value="<?= e($search) ?>">
+            <button class="btn" type="submit">Search</button>
+            <span><?= count($rows) ?> shown</span>
+        </form>
         <table class="table" id="apptTable">
             <thead><tr>
                 <th data-sort="date">Date</th>
@@ -189,20 +198,21 @@ include __DIR__ . '/../includes/sidebar_admin.php';
                     </td>
                     <td>
                         <form method="post"
-                              data-confirm="Delete the appointment with Dr. <?= e($r['doctor_name']) ?> on <?= e(date('M j, Y · H:i', strtotime($r['appointment_date']))) ?>? This cannot be undone."
-                              data-confirm-title="Delete appointment?"
-                              data-confirm-action="Delete appointment"
+                              data-confirm="Cancel the appointment with Dr. <?= e($r['doctor_name']) ?> on <?= e(date('M j, Y · H:i', strtotime($r['appointment_date']))) ?>? History will be retained."
+                              data-confirm-title="Cancel appointment?"
+                              data-confirm-action="Cancel appointment"
                               data-confirm-variant="danger">
                             <?= csrf_field() ?>
-                            <input type="hidden" name="action"         value="delete">
+                            <input type="hidden" name="action"         value="cancel">
                             <input type="hidden" name="appointment_id" value="<?= (int) $r['appointment_id'] ?>">
-                            <button type="submit" class="btn btn--danger btn--sm">Delete</button>
+                            <button type="submit" class="btn btn--danger btn--sm">Cancel</button>
                         </form>
                     </td>
                 </tr>
             <?php endforeach; endif; ?>
             </tbody>
         </table>
+        <?php list_navigation($page,$more,$search); ?>
     </div>
 
     <div class="card">

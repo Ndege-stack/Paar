@@ -67,6 +67,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors['form'] = 'Your account has been suspended. Contact the clinic.';
             record_login_attempt($email, false);
         } else {
+            if ($user['role'] === 'admin' && ADMIN_EMAIL_OTP) {
+                $message = admin_code($user, trim($_POST['code'] ?? ''));
+                if ($message !== null) {
+                    flash('info', $message);
+                    redirect('login.php');
+                }
+            }
+            $_SESSION = [
+                'binding'=>hash('sha256', $user['password'].'|'.$user['email']),
+                'signed_in'=>time(), 'otp_verified'=>ADMIN_EMAIL_OTP && $user['role']==='admin'
+            ];
             record_login_attempt($email, true);
             audit_log('login_success', 'user', (int) $user['user_id'],
                 [], (int) $user['user_id'], $user['role']);
@@ -173,6 +184,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
 
                 <?= csrf_field() ?>
+                <?php if (ADMIN_EMAIL_OTP): ?>
+                    <label for="code">Administrator email code (leave blank to request)</label>
+                    <input class="input" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+                <?php endif; ?>
                 <button type="submit" class="btn btn--primary btn--block btn--lg">
                     Sign in
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-left:6px;vertical-align:-3px"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg>

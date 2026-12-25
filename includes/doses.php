@@ -27,7 +27,7 @@ function mark_missed(PDO $db, DateTimeImmutable $now, int $graceMinutes): int
     $through = $cutoff->format('Y-m-d H:i:s');
     $meds = $db->prepare("SELECT m.*,p.user_id FROM medications m
         JOIN patients p ON p.patient_id=m.patient_id JOIN users u ON u.user_id=p.user_id
-        WHERE u.status='active' AND m.end_date>=? AND m.start_date<=?");
+        WHERE m.stopped_at IS NULL AND u.status='active' AND m.end_date>=? AND m.start_date<=?");
     $meds->execute([$first,substr($through,0,10)]);
     $insert = $db->prepare("INSERT INTO adherence
         (medication_id,patient_id,slot_idx,scheduled_at,status,notes)

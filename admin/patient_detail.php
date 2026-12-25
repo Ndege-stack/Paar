@@ -21,23 +21,15 @@ if ($patientId <= 0) {
     redirect(base_url('admin/patients.php'));
 }
 
-/* ---- POST: delete patient ----------------------------------------- */
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delete_patient') {
+/* ---- POST: suspend patient ----------------------------------------- */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'suspend_patient') {
     verify_csrf();
     $delId = (int) ($_POST['patient_id'] ?? 0);
     if ($delId > 0) {
-        // Fetch name for audit before deleting
-        $nameRow = $pdo->prepare('SELECT u.name, u.email FROM users u JOIN patients p ON p.user_id=u.user_id WHERE p.patient_id=? LIMIT 1');
-        $nameRow->execute([$delId]);
-        $nameData = $nameRow->fetch();
-        // CASCADE deletes patients, medications, adherence, appointments, notifications, reminders
-        $pdo->prepare("DELETE FROM users WHERE user_id = (SELECT user_id FROM patients WHERE patient_id = ?) AND role = 'patient'")
+        $pdo->prepare("UPDATE users SET status='suspended' WHERE user_id=(SELECT user_id FROM patients WHERE patient_id=?) AND role='patient'")
             ->execute([$delId]);
-        audit_log('patient_delete', 'user', $delId, [
-            'name'  => $nameData['name']  ?? '',
-            'email' => $nameData['email'] ?? '',
-        ]);
-        flash('success', 'Patient record permanently deleted.');
+        audit_log('patient_suspend','patient',$delId);
+        flash('success', 'Patient access suspended. History retained.');
     }
     redirect(base_url('admin/patients.php'));
 }
@@ -111,13 +103,13 @@ include __DIR__ . '/../includes/sidebar_admin.php';
         <a class="btn"
            href="<?= e(base_url('admin/appointments.php?patient_id=' . $patientId)) ?>">Schedule appointment</a>
         <form method="post" style="display:inline"
-              data-confirm="Permanently delete <?= e($patient['name']) ?>'s account and ALL their data (medications, adherence, appointments, notifications)? This cannot be undone."
-              data-confirm-ok="Delete permanently" data-confirm-variant="danger"
-              data-confirm-title="Delete patient data?">
+              data-confirm="Suspend patient access and reminders? Clinical history will be retained."
+              data-confirm-ok="Suspend patient" data-confirm-variant="danger"
+              data-confirm-title="Suspend patient?">
             <?= csrf_field() ?>
-            <input type="hidden" name="action" value="delete_patient">
+            <input type="hidden" name="action" value="suspend_patient">
             <input type="hidden" name="patient_id" value="<?= (int) $patientId ?>">
-            <button type="submit" class="btn btn--danger">Delete patient</button>
+            <button type="submit" class="btn btn--danger">Suspend patient</button>
         </form>
     </div>
 </div>
@@ -153,7 +145,7 @@ include __DIR__ . '/../includes/sidebar_admin.php';
                     </tr></thead>
                     <tbody>
                     <?php foreach ($meds as $m):
-                        $active = ($m['start_date'] <= date('Y-m-d') && $m['end_date'] >= date('Y-m-d'));
+                        $active = (!$m['stopped_at'] && $m['start_date'] <= date('Y-m-d') && $m['end_date'] >= date('Y-m-d'));
                     ?>
                         <tr>
                             <td><b><?= e($m['medication_name']) ?></b><?= $m['notes'] ? '<div class="text-muted text-12">' . e($m['notes']) . '</div>' : '' ?></td>

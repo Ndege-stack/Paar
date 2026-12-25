@@ -31,6 +31,7 @@ header('Content-Disposition: attachment; filename="' . $filename . '"');
 header('Cache-Control: no-cache, no-store');
 header('Pragma: no-cache');
 
+$pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
 $out = fopen('php://output', 'w');
 fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF)); // UTF-8 BOM for Excel
 
@@ -44,7 +45,7 @@ if ($type === 'patients') {
           JOIN patients p ON p.user_id = u.user_id
          WHERE u.role = 'patient'
          ORDER BY u.created_at DESC
-    ")->fetchAll();
+    ");
     foreach ($rows as $r) {
         fputcsv($out, [
             $r['user_id'], $r['name'], $r['email'], $r['phone'] ?? '',
@@ -66,7 +67,7 @@ if ($type === 'patients') {
           JOIN users      u ON u.user_id         = p.user_id
          WHERE a.scheduled_at >= (NOW() - INTERVAL 365 DAY)
          ORDER BY a.scheduled_at DESC
-    ")->fetchAll();
+    ");
     foreach ($rows as $r) {
         fputcsv($out, [
             $r['adherence_id'], $r['patient'], $r['medication_name'], $r['dosage'],
@@ -84,7 +85,7 @@ if ($type === 'patients') {
           JOIN patients p ON p.patient_id = a.patient_id
           JOIN users    u ON u.user_id    = p.user_id
          ORDER BY a.appointment_date DESC
-    ")->fetchAll();
+    ");
     foreach ($rows as $r) {
         fputcsv($out, [
             $r['appointment_id'], $r['patient'], $r['appointment_date'],

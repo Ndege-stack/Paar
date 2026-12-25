@@ -37,8 +37,7 @@ if (!$patientId || !$medId || $medId < 1 || $slotIdx === false || $slotIdx < 0
 
 /* ---- Load medication (and check ownership) ----------------------- */
 $stmt = $pdo->prepare("
-    SELECT * FROM medications
-     WHERE medication_id = ? AND patient_id = ? LIMIT 1
+    SELECT * FROM medications WHERE stopped_at IS NULL AND medication_id = ? AND patient_id = ? LIMIT 1
 ");
 $stmt->execute([$medId, $patientId]);
 $med = $stmt->fetch();

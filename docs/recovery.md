@@ -1,0 +1,7 @@
+# Backup and recovery
+
+Use a restricted encrypted workstation outside the web root. Before each release and daily, pause writes and workers, export a consistent SQL dump (mariadb-dump --single-transaction for InnoDB) and matching site archive including private config. Check export completion. Resume writes. Record UTC time, schema and release ID, counts and operator in a restricted inventory.
+
+Generate a random 256-bit key in an approved vault. Inject its 64 hex digits as PAAR_BACKUP_KEY only for the backup process. Keep independent recovery access to the key. For each file up to 256 MiB run node bin/archive.cjs seal dump.sql dump.sql.enc and node bin/archive.cjs open dump.sql.enc check.sql. Compare hashes privately. Store encrypted copies offsite with versioning and restricted restore rights. Remove temporary plaintext per clinic policy. Alert on missed exports or failed verification. Configure lifecycle expiry only after retention review.
+
+Monthly and before migrations, restore into an empty isolated database with no production credentials or outbound access. Inspect SQL database selectors first. Restore matching files in isolation, substitute test config and disable SMTP. Verify table counts, foreign keys, unique dose slots and login using a synthetic account. Record recovery time, data gap, failures and sign-off. Destroy isolated copies after review. Never overwrite live records as a drill.

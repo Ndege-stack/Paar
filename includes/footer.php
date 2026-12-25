@@ -17,6 +17,9 @@
             <span class="app-foot__tag"><?= e(SITE_TAGLINE) ?></span>
         </div>
         <div class="app-foot__right">
+            <?php if (current_role()==='patient'): ?>
+                <a href="<?= e(base_url('patient/notifications.php#feedback')) ?>">Give feedback</a>
+            <?php endif; ?>
             <a href="<?= e(base_url('privacy.php')) ?>" style="color:var(--text-muted);font-size:12px">Privacy Policy</a>
             <span class="app-foot__divider" aria-hidden="true"></span>
             <span>&copy; <?= date('Y') ?> <?= e(SITE_NAME) ?></span>

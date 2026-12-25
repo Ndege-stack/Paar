@@ -10,6 +10,12 @@
 require_once __DIR__ . '/includes/auth_check.php';
 require_once __DIR__ . '/includes/security.php';
 
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    echo '<form method="post">'.csrf_field().'<button>Confirm sign out</button></form>';
+    exit;
+}
+verify_csrf();
+
 // 0. Audit before wiping the session so we still know who is logging out.
 if (is_logged_in()) {
     audit_log('logout', 'user', current_user_id());

@@ -12,8 +12,6 @@
  * here OVERRIDES the safe defaults in `config.php`. You can also set
  * any of these via real environment variables (which win over this file).
  *
- * GENERATE A STRONG CRON_TOKEN
- *   openssl rand -hex 32
  *
  * =====================================================================
  */
@@ -41,9 +39,9 @@ return [
     'MAIL_FROM'       => 'no-reply@paar.local',
     'MAIL_FROM_NAME'  => 'PAAR Reminders',
 
-    /* ---- Cron shared secret ---------------------------------------- */
-    // REPLACE this with output of:  openssl rand -hex 32
-    'CRON_TOKEN'      => '',
+    'CLINIC_NAME'     => '',
+    'SUPPORT_EMAIL'   => '',
+    'ADMIN_EMAIL_OTP' => false, // Enable after verifying SMTP and recovery access.
 
     /* ---- Debug ----------------------------------------------------- */
     // Debugging is off by default.

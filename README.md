@@ -38,7 +38,7 @@
 
 | Layer       | Technology                         |
 |-------------|------------------------------------|
-| Backend     | PHP 8+, procedural                 |
+| Backend     | PHP 8.2+, procedural                 |
 | Database    | MySQL 5.7+ / 8.0+ (utf8mb4)        |
 | Frontend    | HTML5, CSS3, Vanilla JavaScript    |
 | Charts      | Chart.js (CDN)                     |
@@ -92,7 +92,7 @@ paar/
 ## Setup
 
 ### Requirements
-- PHP **8.0+** with extensions: `pdo_mysql`, `openssl`, `mbstring`
+- PHP **8.2+** with extensions: `pdo_mysql`, `openssl`, `mbstring`
 - MySQL **5.7+** or **8.0+**
 - Apache (XAMPP / MAMP / LAMP) or PHP's built-in server for local testing
 - An SMTP account for outbound email (Gmail App Password, Mailtrap, etc.)
@@ -118,7 +118,7 @@ Use a new database only. No default login is installed.
 then test on a copy. In a single MySQL session set the clinic timezone
 (`SET time_zone='+03:00';` for Nairobi) and enable strict SQL mode.
 Check for null slot indices, invalid dates, and duplicate medication/patient/slot/day
-records before running `SOURCE migrations/001_doses.sql;` then `SOURCE migrations/002_reminders.sql;` once each. Stop on errors.
+records before running `SOURCE migrations/001_doses.sql;`, `SOURCE migrations/002_reminders.sql;` then `SOURCE migrations/003_history.sql;` once each. Stop on errors.
 DDL commits implicitly. Restore the backup before retrying. Legacy dates are inferred
 from the old event timestamp. No missing historical outcomes are invented.
 Never run migrations on a fresh schema.
@@ -160,7 +160,7 @@ return [
     'MAIL_FROM'       => 'no-reply@example.com',
     'MAIL_FROM_NAME'  => 'PAAR Reminders',
 
-    'CRON_TOKEN'      => 'paste_a_strong_random_secret', // openssl rand -hex 32
+    'ADMIN_EMAIL_OTP' => false, // Enable after testing email delivery.
 ];
 ```
 
@@ -168,24 +168,11 @@ Debugging is disabled by default. Set LOG_PATH outside the web root in productio
 
 ### 5. Install PHPMailer
 
-PHPMailer is required only for outbound email. The system runs without it — in-app notifications still fire, but the email channel is skipped.
-
-**Option A — Manual (no Composer needed):**
-
-Download the latest release from https://github.com/PHPMailer/PHPMailer/releases, then copy these three files from `src/` into `paar/vendor/phpmailer/`:
-
-```
-vendor/phpmailer/
-├── PHPMailer.php
-├── SMTP.php
-└── Exception.php
-```
-
-**Option B — Composer:**
+Install the locked library from a clean checkout with Composer. The release ZIP includes the installed dependency. Keep administrator email verification disabled until SMTP is verified.
 
 ```bash
-cd paar
-composer require phpmailer/phpmailer
+composer install --no-dev --no-plugins --no-scripts
+composer audit --locked
 ```
 
 ### 6. Gmail App Password
@@ -231,8 +218,7 @@ crontab -e
 php /path/to/paar/cron.php
 ```
 
-Use CLI where possible. HTTP execution requires a configured, nonempty CRON_TOKEN
-and a matching token parameter. Keep the token out of logs. In-app notices are stored
+The worker accepts CLI execution only. In-app notices are stored
 once. SMTP failures are retried on the next eligible run after 10 and 20 minutes
 (up to three attempts, only while relevant). Run every five minutes for timely retries.
 A single database worker processes reminders. SMTP itself cannot guarantee exactly-once
@@ -259,7 +245,7 @@ A patient may record a dose from its scheduled time through the end of the clini
 | CSRF token on every form | `csrf_field()` / `verify_csrf()` |
 | Input validation (email, date, phone, enums) | All POST handlers |
 | Secrets isolated in git-ignored `config.local.php` | `config.php` loader |
-| Cron HTTP endpoint protected by `CRON_TOKEN` | `cron.php` |
+| CLI-only worker | `cron.php` |
 
 ### Production hardening checklist
 
@@ -320,3 +306,9 @@ navigation with reduced motion, and session renewal before timeout.
 ## Author
 
 **Philip Ndege** — Computer Science, Kabarak University, Kenya, 2026.
+
+## Handover
+
+See [staff and patient instructions](docs/guide.md), [privacy review](docs/privacy-review.md), [release and rollback](docs/release.md), [recovery](docs/recovery.md) and [scheduled jobs](docs/worker.md). The current free hosting plan cannot run the worker. Never promise automatic delivery until the clinic verifies its scheduler.
+
+For integration tests use a clean checkout, PHP 8.3, Node 24, Composer install, playwright-core 1.66.1 and Chrome. Set CHROME_PATH, DB_USER and DB_PASS for an empty disposable paar_test database on 127.0.0.1 port 33971. Run node tests/archive.cjs and node tests/run.cjs. Use a new empty database each time. See .github/workflows/checks.yml.

@@ -15,9 +15,7 @@
  *   create_password_reset(userId)     -> plain token (deliver via email)
  *   consume_password_reset(token, pw) -> bool
  *
- * All functions are no-throw, and degrade gracefully if the new tables
- * have not been migrated yet (so an un-migrated install can still log
- * in — just without the extra hardening).
+ * Authentication requires the security tables. Audit failures are logged separately.
  * =====================================================================
  */
 
@@ -69,14 +67,10 @@ if (!function_exists('validate_password')) {
 
 if (!function_exists('client_ip')) {
     /**
-     * Resolve a best-effort client IP. Honours common proxy headers but
-     * always falls back to REMOTE_ADDR. Never returns more than 45 chars.
+     * Use the server address. Configure trusted proxy resolution in the web server.
      */
     function client_ip(): string {
         $candidates = [
-            $_SERVER['HTTP_CF_CONNECTING_IP']  ?? null,   // Cloudflare
-            $_SERVER['HTTP_X_FORWARDED_FOR']   ?? null,   // generic proxy (may be CSV)
-            $_SERVER['HTTP_X_REAL_IP']         ?? null,
             $_SERVER['REMOTE_ADDR']            ?? null,
         ];
         foreach ($candidates as $val) {
@@ -133,7 +127,7 @@ if (!function_exists('audit_log')) {
                 $action,
                 $entity,
                 $entityId,
-                $meta ? json_encode($meta, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : null,
+                ($meta = array_intersect_key($meta, array_flip(['type','status','new_status','count','audience']))) ? json_encode($meta, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : null,
                 client_ip() ?: null,
                 client_user_agent() ?: null,
             ]);
@@ -141,7 +135,7 @@ if (!function_exists('audit_log')) {
             // Never let audit failures break the app. Log to file as a fallback.
             @file_put_contents(
                 LOG_PATH . '/audit_fallback.log',
-                '[' . date('Y-m-d H:i:s') . "] {$action} :: {$e->getMessage()}\n",
+                '[' . date('Y-m-d H:i:s') . "] {$action} :: storage failure\n",
                 FILE_APPEND
             );
         }
@@ -158,12 +152,12 @@ if (!function_exists('record_login_attempt')) {
         try {
             db()->prepare(
                 'INSERT INTO login_attempts (ip, email, success) VALUES (?, ?, ?)'
-            )->execute([client_ip(), substr($email, 0, 190), $success ? 1 : 0]);
+            )->execute([client_ip(), hash('sha256', strtolower($email)), $success ? 1 : 0]);
         } catch (Throwable $e) {
             // Table missing or DB unhealthy — fail open, but log.
             @file_put_contents(
                 LOG_PATH . '/audit_fallback.log',
-                '[' . date('Y-m-d H:i:s') . "] login_attempt_record :: {$e->getMessage()}\n",
+                '[' . date('Y-m-d H:i:s') . "] login_attempt_record :: storage failure\n",
                 FILE_APPEND
             );
         }
@@ -188,9 +182,9 @@ if (!function_exists('login_lockout_seconds')) {
                    FROM login_attempts
                   WHERE success = 0
                     AND attempted_at >= (NOW() - INTERVAL ? SECOND)
-                    AND (ip = ? OR email = ?)'
+                    AND (ip = ? OR email IN (?, ?))'
             );
-            $stmt->execute([$window, client_ip(), substr($email, 0, 190)]);
+            $stmt->execute([$window, client_ip(), substr($email, 0, 190), hash('sha256', strtolower($email))]);
             $row = $stmt->fetch();
             if (!$row || (int) $row['n'] < LOGIN_LOCK_THRESHOLD) return 0;
 
@@ -199,7 +193,7 @@ if (!function_exists('login_lockout_seconds')) {
             $remaining = $unlockTs - time();
             return max(1, $remaining);
         } catch (Throwable $e) {
-            return 0;   // fail open
+            return LOGIN_LOCK_WINDOW_SECONDS;
         }
     }
 }
@@ -271,13 +265,19 @@ if (!function_exists('consume_password_reset')) {
         try {
             $pdo->beginTransaction();
 
+            $lock = $pdo->prepare('SELECT role FROM users WHERE user_id=? FOR UPDATE');
+            $lock->execute([$row['user_id']]);
+            $actorRole = $lock->fetchColumn();
+            $claim = $pdo->prepare('UPDATE password_resets SET used_at=NOW() WHERE id=? AND used_at IS NULL AND expires_at>NOW()');
+            $claim->execute([$row['id']]);
+            if ($claim->rowCount() !== 1) {
+                $pdo->rollBack();
+                return false;
+            }
             $hash = password_hash($newPasswordPlain, PASSWORD_BCRYPT);
             $pdo->prepare('UPDATE users SET password = ? WHERE user_id = ?')
                 ->execute([$hash, (int) $row['user_id']]);
 
-            $pdo->prepare(
-                'UPDATE password_resets SET used_at = NOW() WHERE id = ?'
-            )->execute([(int) $row['id']]);
 
             // Burn any other still-valid tokens for this user.
             $pdo->prepare(
@@ -296,7 +296,7 @@ if (!function_exists('consume_password_reset')) {
                 (int) $row['user_id'],
                 [],
                 (int) $row['user_id'],
-                'patient'   // best effort; could be admin too — actor confirmed via user_id
+                $actorRole
             );
             return true;
         } catch (Throwable $e) {
@@ -306,4 +306,39 @@ if (!function_exists('consume_password_reset')) {
             return false;
         }
     }
+}
+
+function request_wait(string $scope, string $email): int
+{
+    // Separate buckets from password failures and avoid storing raw addresses.
+    $ip = $scope.':'.substr(hash('sha256', (string)client_ip()), 0, 32);
+    $address = $scope.':'.hash('sha256', strtolower($email));
+    $db = db();
+    $db->prepare('INSERT INTO login_attempts (ip,email,success) VALUES (?,?,1)')->execute([$ip,$address]);
+    $q = $db->prepare('SELECT COUNT(*) FROM login_attempts WHERE attempted_at >= NOW() - INTERVAL 15 MINUTE AND (ip=? OR email=?)');
+    $q->execute([$ip,$address]);
+    return $q->fetchColumn() > 5 ? 900 : 0;
+}
+
+function admin_code(array $user, string $code): ?string
+{
+    $binding = hash('sha256', $user['password'].'|'.$user['email']);
+    if ($code === '') {
+        unset($_SESSION['challenge']);
+        if (request_wait('code', $user['email'])) return 'Please wait 15 minutes before requesting another code.';
+        require_once __DIR__.'/mailer.php';
+        $pin = (string)random_int(100000,999999);
+        if (!paar_send_mail($user['email'], $user['name'], 'PAAR sign-in code', 'Your code is '.$pin.'. It expires in five minutes.')) {
+            return 'Code delivery failed. Contact your administrator.';
+        }
+        $_SESSION['challenge'] = [$binding, password_hash($pin, PASSWORD_DEFAULT), time()+300];
+        return 'Check your email and enter the code with your password within five minutes.';
+    }
+    [$owner,$hash,$expiry] = $_SESSION['challenge'] ?? ['', '', 0];
+    if ($expiry <= time() || !hash_equals($binding,$owner) || !preg_match('/^[0-9]{6}$/D',$code) || !password_verify($code,$hash)) {
+        record_login_attempt($user['email'],false);
+        return 'Code expired or incorrect. Leave the code blank to request another.';
+    }
+    unset($_SESSION['challenge']);
+    return null;
 }

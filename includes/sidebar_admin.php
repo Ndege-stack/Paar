@@ -113,10 +113,11 @@ try {
                 <div class="sidebar__user-name"><?= e($userName) ?></div>
             </div>
         </div>
-        <a class="sidebar__signout" href="<?= e(base_url('logout.php')) ?>">
+        <form method="post" action="<?= e(base_url('logout.php')) ?>"><?= csrf_field() ?>
+        <button type="submit" class="sidebar__signout">
             <?= icon('logout', 16) ?>
             <span>Sign out</span>
-        </a>
+        </button></form>
         <div class="sidebar__credit">Made by <strong>Ndege</strong></div>
     </div>
 </aside>
