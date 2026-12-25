@@ -26,10 +26,10 @@ return [
 
     /* ---- Database (MySQL via PDO) ---------------------------------- */
     'DB_HOST'         => 'localhost',
-    'DB_PORT'         => 8889,                 // MAMP=8889, standard=3306
+    'DB_PORT'         => 3306,                 // MAMP=8889, standard=3306
     'DB_NAME'         => 'paar_db',
-    'DB_USER'         => 'root',
-    'DB_PASS'         => 'root',
+    'DB_USER'         => 'paar_app',
+    'DB_PASS'         => '',
 
     /* ---- Mail (PHPMailer / SMTP) ----------------------------------- */
     // For Gmail use an App Password: https://myaccount.google.com/apppasswords
@@ -43,10 +43,10 @@ return [
 
     /* ---- Cron shared secret ---------------------------------------- */
     // REPLACE this with output of:  openssl rand -hex 32
-    'CRON_TOKEN'      => 'REPLACE_ME_WITH_openssl_rand_hex_32',
+    'CRON_TOKEN'      => '',
 
     /* ---- Debug ----------------------------------------------------- */
-    // Leave this key OUT for auto-detect (true on localhost, false in prod).
+    // Debugging is off by default.
     // Or set explicitly:
     // 'DEBUG' => false,
 ];

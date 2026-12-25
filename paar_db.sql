@@ -6,23 +6,9 @@
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
--- Create database
--- ---------------------------------------------------------------------
+-- Install into a new, explicitly selected database. Never use for upgrades.
+SET NAMES utf8mb4;
 
-
--- ---------------------------------------------------------------------
--- Drop tables in reverse FK dependency order so the script is re-runnable
--- during development. Comment out in production.
--- ---------------------------------------------------------------------
-DROP TABLE IF EXISTS notifications;
-DROP TABLE IF EXISTS reminders;
-DROP TABLE IF EXISTS adherence;
-DROP TABLE IF EXISTS appointments;
-DROP TABLE IF EXISTS medications;
-DROP TABLE IF EXISTS patients;
-DROP TABLE IF EXISTS users;
-
--- ---------------------------------------------------------------------
 -- USERS table
 -- Stores both administrators and patients. The `role` column distinguishes
 -- the two. Self-registered patients start with status='pending' and must
@@ -206,21 +192,4 @@ CREATE TABLE audit_log (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- =====================================================================
--- SEED DATA
--- ---------------------------------------------------------------------
--- Default administrator account.
--- Email:    admin@paar.local
--- Password: Admin@123
--- The hash below was generated with PHP password_hash('Admin@123', PASSWORD_BCRYPT).
--- CHANGE THIS PASSWORD IMMEDIATELY AFTER FIRST LOGIN.
--- =====================================================================
-INSERT INTO users (name, email, password, role, status) VALUES
-('System Administrator',
- 'admin@paar.local',
- '$2b$10$549OxZmA9KlXGS8CJTOe5O2iKJs/IcrD/xaHANHxQo.66yNaqk2Yq',
- 'admin',
- 'active');
--- The hash above was generated for the password 'Admin@123' using bcrypt cost 10.
--- PHP's password_verify() accepts both $2y$ and $2b$ bcrypt prefixes, so this works.
--- If you ever need to regenerate it, run:
---   php -r "echo password_hash('NewPassword', PASSWORD_BCRYPT);"
+-- Use php bin/create-admin.php for the initial administrator.

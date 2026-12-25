@@ -45,7 +45,7 @@ require_once __DIR__ . '/includes/mailer.php';       // paar_send_mail() / paar_
 /* ?token=CRON_TOKEN that matches the secret in config.php.           */
 /* ------------------------------------------------------------------ */
 $token = $_GET['token'] ?? '';
-if (PHP_SAPI !== 'cli' && !hash_equals(CRON_TOKEN, (string) $token)) {
+if (PHP_SAPI !== 'cli' && (CRON_TOKEN === '' || !is_string($token) || !hash_equals(CRON_TOKEN, $token))) {
     http_response_code(403);
     exit('Forbidden');
 }

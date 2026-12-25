@@ -65,7 +65,7 @@ paar/
 ├── config.local.example.php   Template for real secrets — copy and edit
 ├── config.local.php           Your real secrets (git-ignored)
 ├── database.php               PDO connection helper
-├── paar_db.sql                Full database schema + seed admin account
+├── paar_db.sql                Fresh schema without default credentials
 ├── README.md                  This file
 │
 ├── admin/                     Administrator pages (incl. audit_log.php)
@@ -108,17 +108,20 @@ Copy the entire `paar/` folder into your web server's document root.
 ### 2. Create the database
 
 ```bash
-mysql -u root -p < paar_db.sql
+mysql -u root -p -e "CREATE DATABASE paar_db CHARACTER SET utf8mb4"
+mysql -u root -p paar_db < paar_db.sql
 ```
 
-This creates the `paar_db` database, all tables, indexes, foreign-key constraints, and a default administrator account:
+Use a new database only. No default login is installed.
 
-| Field    | Value              |
-|----------|--------------------|
-| Email    | `admin@paar.local` |
-| Password | `Admin@123`        |
-
-> **Change this password immediately after first login.**
+**Upgrading from the original schema** — Back up first, pause writes and cron,
+then test on a copy. In a single MySQL session set the clinic timezone
+(`SET time_zone='+03:00';` for Nairobi) and enable strict SQL mode.
+Check for null slot indices, invalid dates, and duplicate medication/patient/slot/day
+records before running `SOURCE migrations/001_doses.sql;` once. Stop on errors.
+DDL commits implicitly. Restore the backup before retrying. Legacy dates are inferred
+from the old event timestamp. No missing historical outcomes are invented.
+Never run migrations on a fresh schema.
 
 ### 3. Create a dedicated MySQL user (production)
 
@@ -128,12 +131,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON paar_db.* TO 'paar_app'@'localhost';
 FLUSH PRIVILEGES;
 ```
 
-Then update `config.php`:
-
-```php
-define('DB_USER', 'paar_app');
-define('DB_PASS', 'CHANGE_ME_strong_password');
-```
+Use the dedicated credentials in the local configuration below.
 
 ### 4. Configure secrets
 
@@ -166,7 +164,7 @@ return [
 ];
 ```
 
-`DEBUG` auto-detects: enabled on `localhost`, `127.0.0.1`, `*.local`, `*.test`; disabled everywhere else. Override by setting `'DEBUG' => true|false` in `config.local.php`.
+Debugging is disabled by default. Set LOG_PATH outside the web root in production and restrict access to logs, SQL and local configuration files.
 
 ### 5. Install PHPMailer
 
@@ -196,7 +194,7 @@ Gmail blocks standard-password SMTP. Generate an App Password at https://myaccou
 
 ### 7. First login
 
-Open `http://localhost/paar/` in your browser, sign in as admin, and either add a patient manually or approve a self-registered one under **Pending Approvals**.
+Run `php bin/create-admin.php admin@example.org` with your real administrator email. Save the generated password securely and change it on first login. Open `http://localhost/paar/` in your browser, sign in as admin, and either add a patient manually or approve a self-registered one under **Pending Approvals**.
 
 ---
 
@@ -280,7 +278,7 @@ Or require a token in the query string — see the comment block at the bottom o
 ## End-to-End Smoke Test
 
 1. Import `paar_db.sql`
-2. Log in as `admin@paar.local` / `Admin@123`
+2. Log in with the administrator credentials you created
 3. Add a patient using your own email address
 4. Assign a once-daily medication starting today
 5. Schedule an appointment for tomorrow
