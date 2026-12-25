@@ -20,17 +20,6 @@ require_role('admin');
 
 $pdo = db();
 
-/** Map a frequency to a list of HH:MM slots used for queuing reminders. */
-function frequency_slots(string $freq): array {
-    return match ($freq) {
-        'once_daily'         => ['08:00'],
-        'twice_daily'        => ['08:00','20:00'],
-        'three_times_daily'  => ['08:00','14:00','20:00'],
-        'weekly'             => ['08:00'], // first slot of the week
-        default              => ['08:00'],
-    };
-}
-
 /* ---- POST: assign or delete --------------------------------------- */
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
@@ -91,7 +80,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         (patient_id, reference_id, reminder_type, reminder_time, sent_status)
                      VALUES (?, ?, "medication", ?, "pending")'
                 );
-                foreach (frequency_slots($freq) as $hhmm) {
+                foreach (slots_for_medication($freq, $start, $end, $seedDay) as $slot) {
+                    $hhmm = $slot['time'];
+                    if ("$seedDay $hhmm:00" < date('Y-m-d H:i:s')) continue;
                     $stmtR->execute([$patientId, $medId, "$seedDay $hhmm:00"]);
                 }
 

@@ -42,14 +42,14 @@ function build_today_view(PDO $pdo, array $med): array {
              WHERE medication_id = ?
                AND patient_id    = ?
                AND slot_idx      = ?
-               AND DATE(confirmation_time) = ?
-             ORDER BY confirmation_time DESC LIMIT 1
+               AND DATE(scheduled_at) = ?
+             ORDER BY scheduled_at DESC LIMIT 1
         ");
         $q->execute([$med['medication_id'], $med['patient_id'], $s['idx'], $today]);
         $row = $q->fetch();
         $view[] = array_merge($s, [
             'status' => $row['status'] ?? 'pending',
-            'confirmed_at' => $row['confirmation_time'] ?? null,
+            'confirmed_at' => ($row['status'] ?? '') === 'taken' ? $row['confirmation_time'] : null,
         ]);
     }
     return $view;
@@ -120,6 +120,8 @@ include __DIR__ . '/../includes/sidebar_patient.php';
                             <div>
                                 <?php if ($s['status'] === 'taken'): ?>
                                     <span class="badge badge--success">Taken</span>
+                                <?php elseif ($s['time'] > date('H:i')): ?>
+                                    <span class="badge">Upcoming</span>
                                 <?php elseif ($s['status'] === 'missed'): ?>
                                     <span class="badge badge--danger badge--missed-strong">⚠ Missed</span>
                                     <form method="post" action="<?= e(base_url('patient/confirm_medication.php')) ?>" class="form-inline gap-2">

@@ -20,13 +20,13 @@ if (!$patientId) {
 
 /* ---- 14-day trend ------------------------------------------------- */
 $stmt = $pdo->prepare("
-    SELECT DATE(confirmation_time) AS d,
+    SELECT DATE(scheduled_at) AS d,
            SUM(status='taken')  AS taken,
            SUM(status='missed') AS missed
       FROM adherence
-     WHERE patient_id = ? AND confirmation_time >= (CURDATE() - INTERVAL 13 DAY)
+     WHERE patient_id = ? AND scheduled_at >= (CURDATE() - INTERVAL 13 DAY)
        AND status IN ('taken','missed')
-     GROUP BY DATE(confirmation_time)
+     GROUP BY DATE(scheduled_at)
      ORDER BY d ASC
 ");
 $stmt->execute([$patientId]);
@@ -47,7 +47,7 @@ $stmt = $pdo->prepare("
            SUM(status='missed')  AS missed,
            SUM(status='pending') AS pending
       FROM adherence
-     WHERE patient_id = ? AND confirmation_time >= (NOW() - INTERVAL 30 DAY)
+     WHERE patient_id = ? AND scheduled_at >= (NOW() - INTERVAL 30 DAY)
 ");
 $stmt->execute([$patientId]);
 $k = $stmt->fetch() ?: ['taken'=>0,'missed'=>0,'pending'=>0];
@@ -60,7 +60,7 @@ $stmt = $pdo->prepare("
       FROM adherence a
       JOIN medications m ON m.medication_id = a.medication_id
      WHERE a.patient_id = ?
-     ORDER BY a.confirmation_time DESC
+     ORDER BY a.scheduled_at DESC
      LIMIT 100
 ");
 $stmt->execute([$patientId]);
@@ -110,7 +110,7 @@ include __DIR__ . '/../includes/sidebar_patient.php';
     <?php else: ?>
         <table class="table">
             <thead><tr>
-                <th data-sort="date">When</th>
+                <th data-sort="date">Scheduled</th>
                 <th data-sort="text">Medication</th>
                 <th data-sort="text">Dosage</th>
                 <th data-sort="text">Status</th>
@@ -119,7 +119,7 @@ include __DIR__ . '/../includes/sidebar_patient.php';
             <tbody>
                 <?php foreach ($rows as $r): ?>
                     <tr>
-                        <td><?= e(date('M j, Y · H:i', strtotime($r['confirmation_time']))) ?></td>
+                        <td><?= e(date('M j, Y · H:i', strtotime($r['scheduled_at']))) ?></td>
                         <td><b><?= e($r['medication_name']) ?></b></td>
                         <td><?= e($r['dosage']) ?></td>
                         <td><span class="badge <?=

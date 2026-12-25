@@ -56,21 +56,21 @@ if ($type === 'patients') {
 
 } elseif ($type === 'adherence') {
     fputcsv($out, ['Adherence ID', 'Patient', 'Medication', 'Dosage', 'Frequency',
-                   'Slot', 'Status', 'Confirmation Time', 'Notes']);
+                   'Slot', 'Status', 'Scheduled Time', 'Confirmation Time', 'Notes']);
     $rows = $pdo->query("
         SELECT a.adherence_id, u.name AS patient, m.medication_name, m.dosage, m.frequency,
-               a.slot_idx, a.status, a.confirmation_time, a.notes
+               a.slot_idx, a.status, a.scheduled_at, a.confirmation_time, a.notes
           FROM adherence a
           JOIN medications m ON m.medication_id = a.medication_id
           JOIN patients   p ON p.patient_id     = a.patient_id
           JOIN users      u ON u.user_id         = p.user_id
-         WHERE a.confirmation_time >= (NOW() - INTERVAL 365 DAY)
-         ORDER BY a.confirmation_time DESC
+         WHERE a.scheduled_at >= (NOW() - INTERVAL 365 DAY)
+         ORDER BY a.scheduled_at DESC
     ")->fetchAll();
     foreach ($rows as $r) {
         fputcsv($out, [
             $r['adherence_id'], $r['patient'], $r['medication_name'], $r['dosage'],
-            $r['frequency'], $r['slot_idx'], $r['status'], $r['confirmation_time'],
+            $r['frequency'], $r['slot_idx'], $r['status'], $r['scheduled_at'], $r['status']==='taken' ? $r['confirmation_time'] : '',
             $r['notes'] ?? '',
         ]);
     }

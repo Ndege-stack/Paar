@@ -99,12 +99,20 @@ CREATE TABLE appointments (
 -- ADHERENCE table
 -- One row per scheduled dose. Status moves from 'pending' -> 'taken' or 'missed'.
 -- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS job_progress (
+    job_name VARCHAR(32) PRIMARY KEY,
+    checked_at DATETIME NOT NULL
+) ENGINE=InnoDB;
+
 CREATE TABLE adherence (
     adherence_id        INT AUTO_INCREMENT PRIMARY KEY,
     medication_id       INT NOT NULL,
     patient_id          INT NOT NULL,
-    slot_idx            TINYINT NULL,            -- index into slots_for_medication()
-    confirmation_time   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    slot_idx            TINYINT NOT NULL,            -- index into slots_for_medication()
+    scheduled_at        DATETIME NOT NULL,
+    confirmation_time   TIMESTAMP NULL DEFAULT NULL,
+    UNIQUE KEY uq_dose (medication_id, patient_id, slot_idx, scheduled_at),
+    INDEX idx_scheduled (scheduled_at),
     status              ENUM('taken','missed','pending') DEFAULT 'pending',
     notes               TEXT,
     INDEX idx_adh_patient  (patient_id),

@@ -15,11 +15,7 @@
  *   3. Send pending appointment reminders whose reminder_time falls
  *      within the next APPOINTMENT_WINDOW_HOURS.
  *
- *   4. Missed-dose detection: for each active medication, mark a 'missed'
- *      adherence row + send the patient a notification when more than 4
- *      hours have passed since a scheduled dose time and the patient has
- *      no 'taken' record for that medication today. Dedup is per
- *      medication + patient + day, so at most one missed row per med/day.
+ *   4. Record each overdue dose independently using a persisted cursor.
  *
  * Each "send" performs two actions:
  *   (a) email via PHPMailer (if vendor/phpmailer is installed and SMTP
@@ -261,95 +257,10 @@ foreach ($dueAppts as $r) {
 cron_log("Job 3: processed $apptCount appointment reminders.");
 
 /* ================================================================== */
-/* === MISSED DOSE DETECTION ===                                      */
-/* ------------------------------------------------------------------ */
-/* For every currently-active medication, walk today's scheduled dose */
-/* times. Mark a dose as MISSED (and notify the patient) when:        */
-/*                                                                    */
-/*   * the medication is active today (start_date <= today <= end)    */
-/*   * the scheduled dose time is more than 4 hours in the past       */
-/*   * the patient has NO 'taken' adherence row for this medication   */
-/*     today                                                          */
-/*   * no 'missed' adherence row already exists for this medication + */
-/*     patient + today (idempotent — at most one per med/day)         */
-/* ================================================================== */
+require_once __DIR__ . '/includes/doses.php';
+$missedCount = mark_missed($pdo, new DateTimeImmutable(), DOSE_GRACE_MINUTES);
+cron_log("Missed-dose detection: marked $missedCount doses.");
 
-$today           = date('Y-m-d');
-$nowTs           = time();
-$missedGraceSecs = 4 * 3600;     // 4-hour grace per spec
-
-$takenTodayStmt = $pdo->prepare("
-    SELECT 1 FROM adherence
-     WHERE medication_id = ? AND patient_id = ?
-       AND DATE(confirmation_time) = ?
-       AND status = 'taken'
-     LIMIT 1
-");
-$missedTodayStmt = $pdo->prepare("
-    SELECT 1 FROM adherence
-     WHERE medication_id = ? AND patient_id = ?
-       AND DATE(confirmation_time) = ?
-       AND status = 'missed'
-     LIMIT 1
-");
-$insertMissed = $pdo->prepare("
-    INSERT INTO adherence (medication_id, patient_id, slot_idx, status, confirmation_time, notes)
-    VALUES (?, ?, ?, 'missed', NOW(), 'Auto-marked missed after 4-hour grace period')
-");
-
-// Pull active meds with patient user_id and medication name in one query.
-$missedSrc = $pdo->query("
-    SELECT m.medication_id, m.patient_id, m.medication_name, m.frequency,
-           m.start_date, m.end_date, p.user_id
-      FROM medications m
-      JOIN patients p ON p.patient_id = m.patient_id
-      JOIN users    u ON u.user_id    = p.user_id
-     WHERE m.start_date <= CURDATE()
-       AND m.end_date   >= CURDATE()
-       AND u.status      = 'active'
-")->fetchAll();
-
-$missedCount = 0;
-foreach ($missedSrc as $m) {
-    $slots = slots_for_medication(
-        $m['frequency'], $m['start_date'], $m['end_date'], $today
-    );
-    foreach ($slots as $slot) {
-        $scheduledTs = strtotime($today . ' ' . $slot['time'] . ':00');
-        if (($nowTs - $scheduledTs) <= $missedGraceSecs) continue;  // not overdue yet
-
-        // Skip if patient already took ANY dose of this med today.
-        $takenTodayStmt->execute([
-            $m['medication_id'], $m['patient_id'], $today,
-        ]);
-        if ($takenTodayStmt->fetchColumn()) break;   // taken → no misses for the rest of today
-
-        // Skip if a missed row already exists for this med+patient today.
-        $missedTodayStmt->execute([
-            $m['medication_id'], $m['patient_id'], $today,
-        ]);
-        if ($missedTodayStmt->fetchColumn()) break;  // already flagged for today
-
-        $insertMissed->execute([$m['medication_id'], $m['patient_id'], $slot['idx']]);
-
-        add_notification(
-            $pdo,
-            (int) $m['user_id'],
-            'You missed your dose of ' . $m['medication_name'] .
-            '. Please contact your healthcare provider.'
-        );
-
-        cron_log(sprintf(
-            'MISSED: Patient #%d missed %s (scheduled %s, marked after 4hr grace)',
-            (int) $m['patient_id'], $m['medication_name'], $slot['time']
-        ));
-        $missedCount++;
-        break;   // one missed row per medication per day
-    }
-}
-cron_log("Missed-dose detection: marked $missedCount dose(s) as missed.");
-
-/* ================================================================== */
 /* JOB 5 — Log retention                                             */
 /* ================================================================== */
 

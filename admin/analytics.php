@@ -17,13 +17,13 @@ $pdo = db();
 
 /* ---- 1. Adherence rate over the last 14 days ---------------------- */
 $rateRows = $pdo->query("
-    SELECT DATE(confirmation_time) AS d,
+    SELECT DATE(scheduled_at) AS d,
            SUM(status='taken')  AS taken,
            SUM(status='missed') AS missed
       FROM adherence
-     WHERE confirmation_time >= (CURDATE() - INTERVAL 13 DAY)
+     WHERE scheduled_at >= (CURDATE() - INTERVAL 13 DAY)
        AND status IN ('taken','missed')
-     GROUP BY DATE(confirmation_time)
+     GROUP BY DATE(scheduled_at)
      ORDER BY d ASC
 ")->fetchAll();
 
@@ -52,7 +52,7 @@ $topMissed = $pdo->query("
     SELECT m.medication_name, COUNT(*) AS missed
       FROM adherence a
       JOIN medications m ON m.medication_id = a.medication_id
-     WHERE a.status='missed' AND a.confirmation_time >= (NOW() - INTERVAL 60 DAY)
+     WHERE a.status='missed' AND a.scheduled_at >= (NOW() - INTERVAL 60 DAY)
      GROUP BY m.medication_name
      ORDER BY missed DESC
      LIMIT 8

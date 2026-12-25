@@ -39,8 +39,8 @@ $adStmt = $pdo->prepare("
     SELECT medication_id, slot_idx, status, confirmation_time
       FROM adherence
      WHERE patient_id = ?
-       AND DATE(confirmation_time) = ?
-     ORDER BY confirmation_time DESC
+       AND DATE(scheduled_at) = ?
+     ORDER BY scheduled_at DESC
 ");
 $adStmt->execute([$patientId, $today]);
 $adBySlot = [];   // keyed as "medId:slotIdx" -> row
@@ -64,7 +64,7 @@ foreach ($activeMeds as $m) {
             'slot_label'    => $slot['label'],
             'slot_time'     => $slot['time'],
             'status'        => $row ? $row['status'] : 'pending',
-            'confirmed_at'  => $row['confirmation_time'] ?? null,
+            'confirmed_at'  => ($row['status'] ?? '') === 'taken' ? $row['confirmation_time'] : null,
         ];
     }
 }
@@ -83,13 +83,13 @@ $nextAppt = $stmt->fetch();
 // Fetch the last 60 days of per-day taken/missed counts in one query,
 // then walk the result in PHP to count consecutive clean days.
 $streakStmt = $pdo->prepare("
-    SELECT DATE(confirmation_time)   AS d,
+    SELECT DATE(scheduled_at)   AS d,
            SUM(status='taken')       AS taken,
            SUM(status='missed')      AS missed
       FROM adherence
      WHERE patient_id = ?
-       AND confirmation_time >= (CURDATE() - INTERVAL 59 DAY)
-     GROUP BY DATE(confirmation_time)
+       AND scheduled_at >= (CURDATE() - INTERVAL 59 DAY)
+     GROUP BY DATE(scheduled_at)
 ");
 $streakStmt->execute([$patientId]);
 $streakByDay = [];
@@ -114,7 +114,7 @@ for ($i = 0; $i < 60; $i++) {
 $stmt = $pdo->prepare("
     SELECT SUM(status='taken') AS t, SUM(status='missed') AS m
       FROM adherence
-     WHERE patient_id = ? AND confirmation_time >= (NOW() - INTERVAL 30 DAY)
+     WHERE patient_id = ? AND scheduled_at >= (NOW() - INTERVAL 30 DAY)
 ");
 $stmt->execute([$patientId]);
 $rate = $stmt->fetch() ?: ['t'=>0,'m'=>0];
@@ -187,8 +187,16 @@ include __DIR__ . '/../includes/sidebar_patient.php';
                         <div>
                             <?php if ($s['status'] === 'taken'): ?>
                                 <span class="badge badge--success">Taken</span>
-                            <?php elseif ($s['status'] === 'missed'): ?>
+                            <?php elseif ($s['slot_time'] > date('H:i')): ?>
+                                    <span class="badge">Upcoming</span>
+                                <?php elseif ($s['status'] === 'missed'): ?>
                                 <span class="badge badge--danger badge--missed-strong">⚠ Missed</span>
+                                <form method="post" action="<?= e(base_url('patient/confirm_medication.php')) ?>">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="medication_id" value="<?= (int)$s['medication_id'] ?>">
+                                    <input type="hidden" name="slot_idx" value="<?= (int)$s['slot_idx'] ?>">
+                                    <button class="btn btn--outline btn--sm">Confirm late</button>
+                                </form>
                             <?php else: ?>
                                 <form method="post" action="<?= e(base_url('patient/confirm_medication.php')) ?>">
                                     <?= csrf_field() ?>

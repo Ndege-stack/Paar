@@ -58,47 +58,13 @@ if (!$slot) {
     redirect(base_url('patient/dashboard.php'));
 }
 
-/* ---- Check if this slot has already been confirmed today --------- */
-/* Identify the row by (medication_id, patient_id, slot_idx, date),  */
-/* NOT by HOUR(confirmation_time) — patients may confirm late.       */
-$check = $pdo->prepare("
-    SELECT adherence_id, status FROM adherence
-     WHERE medication_id = ?
-       AND patient_id    = ?
-       AND slot_idx      = ?
-       AND DATE(confirmation_time) = ?
-     LIMIT 1
-");
-$check->execute([$medId, $patientId, $slotIdx, $today]);
-$existing = $check->fetch();
-
-if ($existing) {
-    if ($existing['status'] === 'taken') {
-        flash('info', 'This dose was already confirmed.');
-    } elseif ($existing['status'] === 'missed') {
-        // Allow the patient to update a missed slot to taken (late confirmation).
-        $pdo->prepare(
-            "UPDATE adherence
-                SET status = 'taken', confirmation_time = NOW(), notes = ?
-              WHERE adherence_id = ?"
-        )->execute(['Confirmed late (' . $slot['label'] . ')', $existing['adherence_id']]);
-        flash('success', 'Dose confirmed (late).');
-    } else {
-        // status='pending' rows can be promoted to 'taken'
-        $pdo->prepare(
-            "UPDATE adherence
-                SET status = 'taken', confirmation_time = NOW(), notes = ?
-              WHERE adherence_id = ?"
-        )->execute([$slot['label'], $existing['adherence_id']]);
-        flash('success', 'Dose confirmed. Great job staying on track!');
-    }
-} else {
-    /* ---- Insert a fresh 'taken' record --------------------------- */
-    $pdo->prepare("
-        INSERT INTO adherence (medication_id, patient_id, slot_idx, confirmation_time, status, notes)
-        VALUES (?, ?, ?, NOW(), 'taken', ?)
-    ")->execute([$medId, $patientId, $slotIdx, $slot['label']]);
-    flash('success', 'Dose confirmed. Great job staying on track!');
+require_once __DIR__ . '/../includes/doses.php';
+try {
+    $changed = confirm_dose($pdo, $med, $slot, new DateTimeImmutable());
+    flash($changed ? 'success' : 'info', $changed ? 'Dose confirmed.' : 'This dose was already confirmed.');
+} catch (DomainException $e) {
+    flash('info', $e->getMessage());
+} catch (PDOException $e) {
+    flash('danger', 'Could not save your confirmation. Please try again.');
 }
-
 redirect(base_url('patient/dashboard.php'));

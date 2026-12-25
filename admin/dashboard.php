@@ -32,7 +32,7 @@ $row = $pdo->query("
         SUM(status='taken')  AS taken,
         SUM(status='missed') AS missed
       FROM adherence
-     WHERE confirmation_time >= (NOW() - INTERVAL 30 DAY)
+     WHERE scheduled_at >= (NOW() - INTERVAL 30 DAY)
 ")->fetch();
 $taken  = (int) ($row['taken']  ?? 0);
 $missed = (int) ($row['missed'] ?? 0);
@@ -42,25 +42,25 @@ $adherenceRate = ($taken + $missed) > 0
 
 /* ---- Recent activity (last 5 adherence rows) ---------------------- */
 $recent = $pdo->query("
-    SELECT a.status, a.confirmation_time, m.medication_name, u.name AS patient_name
+    SELECT a.status, a.scheduled_at, m.medication_name, u.name AS patient_name
       FROM adherence a
       JOIN medications m ON m.medication_id = a.medication_id
       JOIN patients   p ON p.patient_id    = a.patient_id
       JOIN users      u ON u.user_id       = p.user_id
      WHERE a.status IN ('taken','missed')
-     ORDER BY a.confirmation_time DESC
+     ORDER BY a.scheduled_at DESC
      LIMIT 5
 ")->fetchAll();
 
 /* ---- 7-day adherence trend (for Chart.js) ------------------------- */
 $trend = $pdo->query("
-    SELECT DATE(confirmation_time) AS d,
+    SELECT DATE(scheduled_at) AS d,
            SUM(status='taken')     AS taken,
            SUM(status='missed')    AS missed
       FROM adherence
-     WHERE confirmation_time >= (CURDATE() - INTERVAL 6 DAY)
+     WHERE scheduled_at >= (CURDATE() - INTERVAL 6 DAY)
        AND status IN ('taken','missed')
-     GROUP BY DATE(confirmation_time)
+     GROUP BY DATE(scheduled_at)
      ORDER BY d ASC
 ")->fetchAll();
 
@@ -149,7 +149,7 @@ include __DIR__ . '/../includes/sidebar_admin.php';
                         </span>
                         <div class="flex-1">
                             <div><b><?= e($r['patient_name']) ?></b> — <?= e($r['medication_name']) ?></div>
-                            <div class="when"><?= e(date('M j, Y · H:i', strtotime($r['confirmation_time']))) ?></div>
+                            <div class="when"><?= e(date('M j, Y · H:i', strtotime($r['scheduled_at']))) ?></div>
                         </div>
                     </li>
                 <?php endforeach; ?>

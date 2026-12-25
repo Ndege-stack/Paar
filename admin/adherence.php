@@ -50,7 +50,7 @@ $sql = "
       JOIN patients   p ON p.patient_id    = a.patient_id
       JOIN users      u ON u.user_id       = p.user_id
       $whereSql
-     ORDER BY a.confirmation_time DESC
+     ORDER BY a.scheduled_at DESC
      LIMIT $perPage OFFSET $offset
 ";
 $stmt = $pdo->prepare($sql);
@@ -59,7 +59,7 @@ $rows = $stmt->fetchAll();
 
 /* ---- KPIs over last 30 days --------------------------------------- */
 $kpiParams = [];
-$kpiWhere  = "confirmation_time >= (NOW() - INTERVAL 30 DAY)";
+$kpiWhere  = "scheduled_at >= (NOW() - INTERVAL 30 DAY)";
 if ($patientFilter > 0) { $kpiWhere .= " AND patient_id = ?"; $kpiParams[] = $patientFilter; }
 $kpiStmt = $pdo->prepare("
     SELECT
@@ -77,7 +77,7 @@ $rate = $totalCounted > 0 ? round(((int)$kpi['taken'] / $totalCounted) * 100, 1)
 /* ---- Top patients by missed doses (last 30 days) ------------------ */
 /* Surfaces the patients most at risk so admin can act immediately.    */
 $missLeaderParams = [];
-$missLeaderWhere  = "a.status = 'missed' AND a.confirmation_time >= (NOW() - INTERVAL 30 DAY)";
+$missLeaderWhere  = "a.status = 'missed' AND a.scheduled_at >= (NOW() - INTERVAL 30 DAY)";
 if ($patientFilter > 0) {
     $missLeaderWhere   .= ' AND a.patient_id = ?';
     $missLeaderParams[] = $patientFilter;
@@ -86,7 +86,7 @@ $missLeaderStmt = $pdo->prepare("
     SELECT a.patient_id,
            u.name                                        AS patient_name,
            COUNT(*)                                      AS missed_count,
-           MAX(a.confirmation_time)                      AS last_missed_at
+           MAX(a.scheduled_at)                      AS last_missed_at
       FROM adherence a
       JOIN patients p ON p.patient_id = a.patient_id
       JOIN users    u ON u.user_id    = p.user_id
@@ -200,7 +200,7 @@ include __DIR__ . '/../includes/sidebar_admin.php';
     </div>
     <table class="data-table">
         <thead><tr>
-            <th>When</th><th>Patient</th><th>Medication</th><th>Dosage</th><th>Status</th><th>Notes</th>
+            <th>Scheduled</th><th>Patient</th><th>Medication</th><th>Dosage</th><th>Status</th><th>Notes</th>
         </tr></thead>
         <tbody>
         <?php if (!$rows): ?>
@@ -209,7 +209,7 @@ include __DIR__ . '/../includes/sidebar_admin.php';
             $isMissed = ($r['status'] === 'missed');
         ?>
             <tr<?= $isMissed ? ' class="row--missed"' : '' ?>>
-                <td><?= e(date('M j, Y · H:i', strtotime($r['confirmation_time']))) ?></td>
+                <td><?= e(date('M j, Y · H:i', strtotime($r['scheduled_at']))) ?></td>
                 <td><a href="<?= e(base_url('admin/patient_detail.php?id=' . $r['patient_id'])) ?>"><?= e($r['patient_name']) ?></a></td>
                 <td><?= e($r['medication_name']) ?></td>
                 <td><?= e($r['dosage']) ?></td>

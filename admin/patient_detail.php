@@ -64,7 +64,7 @@ $stmt = $pdo->prepare("
         SUM(status='missed')  AS missed,
         SUM(status='pending') AS pending
       FROM adherence
-     WHERE patient_id = ? AND confirmation_time >= (NOW() - INTERVAL 30 DAY)
+     WHERE patient_id = ? AND scheduled_at >= (NOW() - INTERVAL 30 DAY)
 ");
 $stmt->execute([$patientId]);
 $ad = $stmt->fetch() ?: ['taken'=>0,'missed'=>0,'pending'=>0];
