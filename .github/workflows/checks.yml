@@ -29,10 +29,12 @@ jobs:
       - run: git ls-files -z '*.php' | xargs -0 -n1 php -l
       - run: composer install --no-dev --no-plugins --no-scripts --no-interaction && composer audit --locked
       - run: npm install --no-save --ignore-scripts playwright-core@1.66.1
+      - run: node node_modules/playwright-core/cli.js install --with-deps firefox webkit
       - run: node tests/archive.cjs && node tests/run.cjs
         env:
           DB_USER: runner
           DB_PASS: synthetic-only
+          PAAR_BROWSERS: chromium,firefox,webkit
           CHROME_PATH: /usr/bin/google-chrome
       - run: php bin/package.php release.zip
       - uses: actions/upload-artifact@v4

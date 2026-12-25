@@ -23,78 +23,10 @@ $year = date('Y');
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= e(SITE_NAME) ?> · Healthcare reminders patients actually act on.</title>
+    <title><?= e(SITE_NAME) ?> · Medication schedules and appointments</title>
     <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
-    <meta name="description" content="<?= e(SITE_NAME) ?> is a Patient Adherence and Appointment Reminder platform built for small and medium clinics. Confirm doses, auto-detect misses, send reminders.">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Serif+Display:ital@0;1&display=swap">
-    <link rel="stylesheet" href="assets/css/style.css">
-</head>
-<body class="land-body">
-
-<!-- ============================================================== -->
-<!-- NAV                                                            -->
-<!-- ============================================================== -->
-<header class="land-nav" id="land-nav">
-    <div class="land-nav__inner">
-        <a class="land-nav__brand" href="#top">
-            <span class="land-chip__dot"></span>
-            <span class="land-nav__brand-name"><?= e(SITE_NAME) ?></span>
-        </a>
-
-        <nav class="land-nav__links" aria-label="Primary">
-            <a href="#features">Features</a>
-            <a href="#how">How it works</a>
-            <a href="#clinics">For clinics</a>
-            <a href="#security">Security</a>
-        </nav>
-
-        <div class="land-nav__cta">
-            <a class="land-btn land-btn--ghost" href="login.php">Sign in</a>
-            <a class="land-btn land-btn--primary" href="register.php">
-                Get started
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg>
-            </a>
-        </div>
-
-        <button class="land-nav__burger" id="land-nav-burger" aria-label="Open menu" aria-expanded="false">
-            <span></span><span></span><span></span>
-        </button>
-    </div>
-</header>
-
-<main id="top">
-
-<!-- ============================================================== -->
-<!-- HERO                                                           -->
-<!-- ============================================================== -->
-<section class="land-hero">
-    <div class="land-hero__bg" aria-hidden="true">
-        <div class="land-hero__blob land-hero__blob--a"></div>
-        <div class="land-hero__blob land-hero__blob--b"></div>
-        <div class="land-hero__grid"></div>
-        <div class="land-hero__spotlight"></div>
-    </div>
-
-    <div class="land-hero__inner">
-        <div class="land-hero__copy">
-            <span class="land-chip" data-reveal>
-                <span class="land-chip__dot"></span>
-                Now serving clinics · Beta
-            </span>
-
-            <h1 class="land-hero__title" data-reveal>
-                Healthcare reminders<br>
-                patients <span class="land-italic">actually</span> act on.
-            </h1>
-
-            <p class="land-hero__lead" data-reveal data-reveal-delay="80">
-                <?= e(SITE_NAME) ?> is a patient adherence and appointment reminder platform
-                built for small and medium clinics. Confirm doses with one tap, auto-detect
-                missed doses, and reach patients over email and in-app, all from one
-                clinical-grade dashboard.
+    <meta name="description" content="<?= e(SITE_NAME) ?> is a Patient Adherence and Appointment Reminder platform built for small and medium clinics. Review prescriptions, record doses and check appointment times.
+                <?php if (!worker_current()): ?><strong>Automatic reminders are unavailable. Use your own alarms and check your schedule directly.</strong><?php endif; ?>
             </p>
 
             <div class="land-hero__ctas" data-reveal data-reveal-delay="160">
@@ -109,7 +41,7 @@ $year = date('Y');
 
             <ul class="land-hero__assurances" data-reveal data-reveal-delay="240">
                 <li><span class="land-tick"></span> No setup fee</li>
-                <li><span class="land-tick"></span> Email + in-app reminders</li>
+                <li><span class="land-tick"></span> In-app messages</li>
                 <li><span class="land-tick"></span> Works on cheap Android</li>
             </ul>
         </div>
@@ -222,22 +154,12 @@ $year = date('Y');
 <!-- ============================================================== -->
 <section class="land-trust" data-reveal>
     <div class="land-section-inner land-trust__inner">
-        <div class="land-trust__stat">
-            <div class="land-trust__num" data-countup data-countup-end="96" data-countup-suffix="%">0</div>
-            <div class="land-trust__label">Adherence rate across pilot clinics</div>
-        </div>
-        <div class="land-trust__stat">
-            <div class="land-trust__num" data-countup data-countup-end="100" data-countup-suffix="+">0</div>
-            <div class="land-trust__label">Doses confirmed via PAAR</div>
-        </div>
-        <div class="land-trust__stat">
-            <div class="land-trust__num" data-countup data-countup-end="2">0</div>
-            <div class="land-trust__label">Clinics actively onboarded</div>
-        </div>
-        <div class="land-trust__stat">
-            <div class="land-trust__num" data-countup data-countup-end="24" data-countup-suffix="/7">0</div>
-            <div class="land-trust__label">Reminder engine uptime</div>
-        </div>
+        <?php foreach (['Doses'=>'Record each scheduled dose', 'Visits'=>'Check appointment times', 'Inbox'=>'Read clinic messages', 'History'=>'Review previous entries'] as $label=>$description): ?>
+            <div class="land-trust__stat">
+                <div class="land-trust__num"><?= e($label) ?></div>
+                <div class="land-trust__label"><?= e($description) ?></div>
+            </div>
+        <?php endforeach; ?>
     </div>
 </section>
 
@@ -258,8 +180,7 @@ $year = date('Y');
             </p>
             <p data-reveal data-reveal-delay="160">
                 <?= e(SITE_NAME) ?> closes that gap. Patients confirm doses in seconds.
-                Missed doses get flagged automatically. Clinicians see who's drifting,
-                in real time.
+                Clinicians can review the recorded history and follow up with patients.
             </p>
         </div>
 
@@ -296,8 +217,7 @@ $year = date('Y');
                 </div>
                 <h3>Adherence tracking</h3>
                 <p>
-                    Per-slot dose confirmation with streaks, 30-day trends, and automatic
-                    missed-dose detection after the configured grace period.
+                    Confirm each dose separately. Check for missing confirmations after the configured grace period.
                 </p>
                 <ul class="land-feature__list">
                     <li><span class="land-tick"></span> One-tap "Confirm taken"</li>
@@ -310,15 +230,14 @@ $year = date('Y');
                 <div class="land-feature__icon">
                     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 003.4 0"/></svg>
                 </div>
-                <h3>Smart reminders</h3>
+                <h3>Your schedule</h3>
                 <p>
-                    A cron-driven reminder engine queues doses up to a day ahead, sends
-                    email + in-app pushes, and quietly retries when delivery fails.
+                    See upcoming visits and scheduled doses on the dashboard. Automatic reminders depend on clinic hosting and mail availability.
                 </p>
                 <ul class="land-feature__list">
                     <li><span class="land-tick"></span> Once / twice / 3× daily / weekly</li>
-                    <li><span class="land-tick"></span> Appointment reminders 24h ahead</li>
-                    <li><span class="land-tick"></span> Email + in-app inbox</li>
+                    <li><span class="land-tick"></span> Upcoming appointment times</li>
+                    <li><span class="land-tick"></span> Clinic messages</li>
                 </ul>
             </article>
 
@@ -424,7 +343,7 @@ $year = date('Y');
             </div>
             <div class="land-anno land-anno--2" data-reveal data-reveal-delay="320">
                 <div class="land-anno__line"></div>
-                <div class="land-anno__chip">Auto missed-dose detection</div>
+                <div class="land-anno__chip">Unconfirmed dose checks</div>
             </div>
             <div class="land-anno land-anno--3" data-reveal data-reveal-delay="440">
                 <div class="land-anno__line"></div>
@@ -463,10 +382,9 @@ $year = date('Y');
             </li>
             <li class="land-how__step" data-reveal data-reveal-delay="240">
                 <div class="land-how__num">03</div>
-                <h3>Cron flags the gaps</h3>
+                <h3>Review gaps together</h3>
                 <p>
-                    No confirmation by the end of the grace period? The reminder
-                    engine auto-marks it missed and notifies the patient.
+                    Check for missing confirmations on your dashboard. Ask your clinic about any gaps in your history.
                 </p>
             </li>
         </ol>
@@ -499,22 +417,22 @@ $year = date('Y');
                     <div class="land-clinic-card__icon">
                         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 7L2 7"/></svg>
                     </div>
-                    <h4>Email + in-app</h4>
-                    <p>Reach patients twice — over SMTP and the in-app inbox.</p>
+                    <h4>Clinic inbox</h4>
+                    <p>Send a message to one patient or all active patients.</p>
                 </div>
                 <div class="land-clinic-card" data-reveal data-reveal-delay="240">
                     <div class="land-clinic-card__icon">
                         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M11 18h2"/></svg>
                     </div>
                     <h4>Mobile-first</h4>
-                    <p>Designed for the device 80% of patients will actually open it on.</p>
+                    <p>Review schedules and confirm doses on a phone.</p>
                 </div>
                 <div class="land-clinic-card" data-reveal data-reveal-delay="300">
                     <div class="land-clinic-card__icon">
                         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
                     </div>
                     <h4>Africa/Nairobi time</h4>
-                    <p>Reminders fire on local clock — not a server in another zone.</p>
+                    <p>Schedules use the clinic’s configured time zone.</p>
                 </div>
             </div>
         </div>
@@ -570,7 +488,7 @@ $year = date('Y');
             <div class="land-sec-card" data-reveal data-reveal-delay="240">
                 <div class="land-sec-card__icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="14" x2="15" y2="14"/><line x1="9" y1="18" x2="15" y2="18"/></svg></div>
                 <h4>Audit-friendly logs</h4>
-                <p>Reminder runs and missed-dose flags written to a tamper-visible log.</p>
+                <p>Clinic administrators can review recorded account activity.</p>
             </div>
         </div>
     </div>
@@ -591,8 +509,7 @@ $year = date('Y');
                 Ready to lift adherence at <span class="land-italic">your clinic?</span>
             </h2>
             <p class="land-final__lead">
-                Set up takes under five minutes. Add your first patient, queue their first
-                reminder, and watch confirmations roll in.
+                Register with your clinic, wait for approval and check your schedule.
             </p>
             <div class="land-hero__ctas">
                 <a class="land-btn land-btn--accent land-btn--lg" href="register.php">

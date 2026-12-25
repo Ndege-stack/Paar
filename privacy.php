@@ -88,9 +88,8 @@ $year = date('Y');
             <li>Account status notifications (approval, password reset)</li>
         </ul>
         <p>
-            Reminder emails are transactional in nature. You cannot unsubscribe from them while
-            your account is active, as they are a core function of the service. Contact your
-            clinic to deactivate your account if you no longer wish to receive them.
+            Scheduled reminders require a running worker. Check your dashboard for availability.
+            Sign-in and password reset messages also require working email delivery.
         </p>
     </section>
 
@@ -99,7 +98,7 @@ $year = date('Y');
         <p>
             Your personal data is retained for the duration of your active patient relationship
             with the clinic, plus a reasonable period thereafter for clinical record-keeping
-            purposes. A scheduled maintenance task targets audit entries older than 365 days. Delays and backup retention may extend this period. Ask your clinic for its retention schedule.
+            purposes. When enabled, the maintenance worker targets audit entries older than 365 days. On hosting without a scheduler, the clinic must manage retention manually. Delays and backup retention may extend this period. Ask your clinic for its retention schedule.
         </p>
     </section>
 

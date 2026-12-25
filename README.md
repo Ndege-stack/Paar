@@ -309,6 +309,8 @@ navigation with reduced motion, and session renewal before timeout.
 
 ## Handover
 
+Read [free-host operations](docs/free-host.md) for the manual dose check, follow-up and service checks.
+
 See [staff and patient instructions](docs/guide.md), [privacy review](docs/privacy-review.md), [release and rollback](docs/release.md), [recovery](docs/recovery.md) and [scheduled jobs](docs/worker.md). The current free hosting plan cannot run the worker. Never promise automatic delivery until the clinic verifies its scheduler.
 
 For integration tests use a clean checkout, PHP 8.3, Node 24, Composer install, playwright-core 1.66.1 and Chrome. Set CHROME_PATH, DB_USER and DB_PASS for an empty disposable paar_test database on 127.0.0.1 port 33971. Run node tests/archive.cjs and node tests/run.cjs. Use a new empty database each time. See .github/workflows/checks.yml.

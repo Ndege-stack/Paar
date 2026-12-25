@@ -97,6 +97,12 @@ include __DIR__ . '/../includes/sidebar_admin.php';
 </div>
 
 <!-- KPI tiles -->
+<?php if (!worker_current()): ?>
+<section class="card" role="status">
+    <h2 class="card__title">Automatic reminders are unavailable</h2>
+    <p>Use the in-app inbox for manual follow-up. Patients can check unconfirmed doses on their dashboard. Adherence reports may omit unchecked doses. Review schedules before relying on percentages.</p>
+</section>
+<?php endif; ?>
 <div class="stats">
     <div class="stat">
         <div class="stat__label">Total active patients</div>

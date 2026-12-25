@@ -22,6 +22,22 @@ if (!$patientId) {
     redirect(base_url('logout.php'));
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verify_csrf();
+    if (($_POST['action'] ?? '') !== 'check_schedule') {
+        http_response_code(400);
+        exit('Unknown schedule action.');
+    }
+    require_once __DIR__.'/../includes/doses.php';
+    try {
+        $count = mark_missed($pdo, new DateTimeImmutable(), DOSE_GRACE_MINUTES, $patientId);
+        flash('success', $count ? "Schedule checked. New unconfirmed doses marked missed: $count." : 'Schedule checked. No new missed entries.');
+    } catch (Throwable $error) {
+        error_log('PAAR manual schedule check failed');
+        flash('danger', 'The check did not finish. Please retry or contact your clinic.');
+    }
+    redirect(base_url('patient/dashboard.php'));
+}
 $today = date('Y-m-d');
 
 /* ---- Active medications for today --------------------------------- */
@@ -134,6 +150,19 @@ include __DIR__ . '/../includes/sidebar_patient.php';
     </div>
 </div>
 
+<?php if (!worker_current()): ?>
+<section class="card" aria-labelledby="schedule-check">
+    <h2 class="card__title" id="schedule-check">Check your schedule</h2>
+    <p>Automatic reminders are unavailable. Check your appointments and use your own alarms.</p>
+    <p>This check marks unconfirmed doses from yesterday and today as missed after the <?= (int)DOSE_GRACE_MINUTES ?> minute grace period. A missing confirmation does not establish whether you took a dose.</p>
+    <form method="post">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="check_schedule">
+        <button class="btn btn--primary" type="submit">Check unconfirmed doses</button>
+        <a class="btn" href="appointments.php">View appointments</a>
+    </form>
+</section>
+<?php endif; ?>
 <div class="stats">
     <div class="stat stat--success">
         <div class="stat__label">Adherence streak</div>

@@ -56,3 +56,9 @@ if (!function_exists('slots_for_medication')) {
         return [];
     }
 }
+
+function worker_current(): bool
+{
+    $timestamp = (int)@file_get_contents(LOG_PATH.'/worker.heartbeat');
+    return $timestamp > 0 && $timestamp <= time() && time()-$timestamp <= 900;
+}

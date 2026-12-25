@@ -1,8 +1,8 @@
 <?php
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require __DIR__.'/../database.php';
-$stamp = (int)@file_get_contents(LOG_PATH.'/worker.heartbeat');
-if (!$stamp || time()-$stamp > 900 || $stamp > time()) {
+require_once __DIR__.'/../includes/helpers.php';
+if (!worker_current()) {
     fwrite(STDERR, "Worker heartbeat missing or stale.\n");
     exit(1);
 }

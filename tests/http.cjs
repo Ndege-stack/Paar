@@ -16,6 +16,7 @@ async function login(user){
  cookie='';await request('login.php');assert.equal((await request('login.php',{email:user+'@example.org',password:'GoodTest9!'})).status,302);
 }
 assert.equal(run('-r',`putenv('SITE_URL=http://example.org/paar/');require 'database.php';echo SITE_URL;`),'https://example.org/paar');
+assert.doesNotMatch((await request('index.php')).body,/Reminder engine uptime|Adherence rate across pilot/);
 await login('admin');
 for(const screen of ['dashboard','adherence','analytics','admin_accounts','add_patient','appointments','medications','patients','pending_approvals','audit_log','inbox','profile','notifications']){
  assert.equal((await request('admin/'+screen+'.php')).status,200,screen);
@@ -45,6 +46,9 @@ assert.equal(JSON.parse((await request('renew_session.php',{})).body).expires>0,
 console.log('PASS invalid dates, preserved fields, successful scheduling and session renewal');
 await login('p');
 for(const screen of ['dashboard','medications','appointments','adherence_history','profile','notifications'])assert.equal((await request('patient/'+screen+'.php')).status,200,screen);
+assert.equal((await request('patient/dashboard.php',{action:'check_schedule',patient_id:'2'})).status,302);
+assert.equal(sql('SELECT COUNT(*) FROM job_progress'),'0');
+assert.match((await request('patient/dashboard.php')).body,/Automatic reminders are unavailable/);
 await request('patient/notifications.php',{action:'feedback',topic:'speed'});
 assert.equal(sql("SELECT COUNT(*) FROM notifications WHERE user_id=1 AND message LIKE 'Product feedback%'"),'1');
 assert.equal(JSON.parse((await request('health.php')).body).status,'ok');
@@ -60,6 +64,7 @@ assert.equal(sql("SELECT sent_status FROM reminders WHERE reminder_id=1"),'faile
 assert.equal(+sql("SELECT COUNT(*) FROM notifications WHERE message LIKE 'Reminder: appointment%'"),1);
 console.log('PASS visit timing, bounded retry, backoff and inbox deduplication');
 run('bin/worker-health.php');
+assert.doesNotMatch((await request('patient/dashboard.php')).body,/Automatic reminders are unavailable/);
 assert.equal((await fetch(root+'cron.php')).status,403);
 await login('admin');
 await request(m); await request(m,{action:'stop',medication_id:'1'});

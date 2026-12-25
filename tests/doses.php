@@ -52,3 +52,14 @@ expect_result((int)$db->query("SELECT COUNT(*) FROM adherence WHERE status='miss
     'one taken and two missed');
 expect_result(confirm_dose($db,$med,$slots[1],new DateTimeImmutable('2025-01-01 16:00')), 'late correction');
 expect_result((int)$db->query("SELECT COUNT(*) FROM adherence")->fetchColumn()===3,'late correction reuses slot');
+
+$db->exec("INSERT INTO users (user_id,name,email,password,role,status) VALUES (2,'Other','other@example.invalid','disabled','patient','active');
+    INSERT INTO patients (patient_id,user_id) VALUES (2,2);
+    INSERT INTO medications (patient_id,medication_name,dosage,frequency,start_date,end_date,assigned_by,created_at)
+    VALUES (2,'Other','example','once_daily','2025-01-01','2025-01-01',1,'2025-01-01 07:00:00')");
+$cursor = $db->query('SELECT checked_at FROM job_progress')->fetchColumn();
+$manualTime = new DateTimeImmutable('2025-01-02 03:00');
+expect_result(mark_missed($db,$manualTime,60,1)===0,'manual check excludes other patients');
+expect_result(mark_missed($db,$manualTime,60,2)===1,'manual check covers previous day');
+expect_result(mark_missed($db,$manualTime,60,2)===0,'repeat check creates no duplicates');
+expect_result($db->query('SELECT checked_at FROM job_progress')->fetchColumn()===$cursor,'worker cursor preserved');

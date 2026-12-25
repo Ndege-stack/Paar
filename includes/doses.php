@@ -19,16 +19,20 @@ function confirm_dose(PDO $db, array $med, array $slot, DateTimeImmutable $now):
 
 // A persisted cursor recovers interrupted runs, including the previous evening.
 // On first install examine yesterday and today only, never infer older history.
-function mark_missed(PDO $db, DateTimeImmutable $now, int $graceMinutes): int
+function mark_missed(PDO $db, DateTimeImmutable $now, int $graceMinutes, ?int $patientId = null): int
 {
     $cutoff = $now->modify("-$graceMinutes minutes");
-    $last = $db->query("SELECT checked_at FROM job_progress WHERE job_name='missed'")->fetchColumn();
+    // Manual checks never move the worker cursor and only cover yesterday and today.
+    $last = $patientId !== null ? false : $db->query("SELECT checked_at FROM job_progress WHERE job_name='missed'")->fetchColumn();
     $first = $last ? substr($last,0,10) : $now->modify('-1 day')->format('Y-m-d');
     $through = $cutoff->format('Y-m-d H:i:s');
+    $scope = $patientId === null ? '' : ' AND m.patient_id=?';
+    $params = [$first,substr($through,0,10)];
+    if ($patientId !== null) $params[] = $patientId;
     $meds = $db->prepare("SELECT m.*,p.user_id FROM medications m
         JOIN patients p ON p.patient_id=m.patient_id JOIN users u ON u.user_id=p.user_id
-        WHERE m.stopped_at IS NULL AND u.status='active' AND m.end_date>=? AND m.start_date<=?");
-    $meds->execute([$first,substr($through,0,10)]);
+        WHERE m.stopped_at IS NULL AND u.status='active' AND m.end_date>=? AND m.start_date<=?".$scope);
+    $meds->execute($params);
     $insert = $db->prepare("INSERT INTO adherence
         (medication_id,patient_id,slot_idx,scheduled_at,status,notes)
         VALUES (?,?,?,?,'missed','No confirmation by deadline')
@@ -56,6 +60,7 @@ function mark_missed(PDO $db, DateTimeImmutable $now, int $graceMinutes): int
             }
         }
     }
+    if ($patientId !== null) return $count;
     $db->prepare("INSERT INTO job_progress VALUES ('missed',?)
         ON DUPLICATE KEY UPDATE checked_at=GREATEST(checked_at,?)")->execute([$through,$through]);
     return $count;
